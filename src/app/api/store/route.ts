@@ -37,7 +37,7 @@ export async function POST(request: Request) {
           break;
         case "resetSample": {
           const world = createSampleWorld();
-          await saveWorld(tx,world);
+          await saveWorld(tx,world,{repairStory:true});
           return Response.json({world});
         }
         case "start": await start(tx,body.id,body.characterId); break;
