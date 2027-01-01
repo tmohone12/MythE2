@@ -36,6 +36,7 @@ export function storyTemplate(name: StoryTemplateName): StoryPackage {
         premise: world.summary,
         tone: "Proud, formal, and coastal.",
         genre: "Dragonblood fantasy",
+        artDirection: { preset: "painted-classic", custom: "", avoid: "text, letters, watermark, logo, extra fingers, deformed hands, modern clothing, photograph, blurry, low quality, cropped head" },
       },
     };
   }
@@ -108,6 +109,7 @@ function blankTemplate(): StoryPackage {
       genre: "",
       rules: { principles: [], situational: [] },
       factionIds: [],
+      artDirection: { preset: "painted-classic", custom: "", avoid: "text, letters, watermark, logo, extra fingers, deformed hands, modern clothing, photograph, blurry, low quality, cropped head" },
       start: {
         playerCharacterId: "char-player",
         locationId: "place-start",

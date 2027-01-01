@@ -97,9 +97,9 @@ export default function NarratorSettingsPage() {
   return (
     <main className="page narrow">
       <p className="builder-banner">World builder</p>
-      <h1>Narrator</h1>
+      <h1>Settings</h1>
       <p className="lede">
-        The narrator tells the story. Players never see keys, model names, or technical details.
+        The narrator tells the story. Players never see keys, model names, or technical details. Image keys live on the server.
       </p>
       {env.provider ? (
         <p className="note">The server is using narrator provider {env.provider}{env.model ? ` with model ${env.model}` : ""}.</p>

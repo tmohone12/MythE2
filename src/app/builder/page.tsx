@@ -32,6 +32,9 @@ export default function BuilderHomePage() {
         <Link className="button" href="/builder/types/new">
           New file type
         </Link>
+        <Link className="button" href="/builder/story">
+          Story look
+        </Link>
         <Link className="button" href="/builder/narrator">
           Narrator
         </Link>

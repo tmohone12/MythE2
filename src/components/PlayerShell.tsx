@@ -10,6 +10,7 @@ export function PlayerShell({ children }: { children: React.ReactNode }) {
           { href: "/", label: "World" },
           { href: "/play", label: "Stories" },
           { href: "/builder", label: "Builder" },
+          { href: "/builder/story", label: "Look" },
         ]}
       />
       {children}
