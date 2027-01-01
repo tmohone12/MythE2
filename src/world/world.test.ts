@@ -61,7 +61,7 @@ describe("typed files", () => {
   it("creates a custom type with a reference field and a file of that type", () => {
     let world = createSampleWorld();
     const createdType = createType(world, {
-      name: "Faction",
+      name: "Guild",
       fields: [
         { label: "Explanation", kind: "longtext", required: true, role: "explanation" },
         { label: "Seat", kind: "reference", targetTypeId: "type-place" },

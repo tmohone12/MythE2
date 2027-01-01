@@ -1,4 +1,4 @@
-import { BUILTIN_TYPES, TYPE_CHARACTER, TYPE_CULTURE, TYPE_GOD, TYPE_ITEM, TYPE_PLACE, TYPE_RACE } from "./builtins";
+import { BUILTIN_TYPES, TYPE_CHARACTER, TYPE_CULTURE, TYPE_FACTION, TYPE_GOD, TYPE_ITEM, TYPE_PLACE, TYPE_RACE } from "./builtins";
 import type { FileType, World, WorldFile } from "./types";
 
 export const SAMPLE_WORLD_ID = "sample";
@@ -53,7 +53,10 @@ export function createSampleWorld(): World {
       "A narrow sea of black cliffs, dragon-forges, and river harbors. Old bloodlines keep their gods, and every character carries those shared truths with them.",
     types: [...BUILTIN_TYPES.map(type => {
       const copy = structuredClone(type);
-      if (type.id === TYPE_CHARACTER) copy.fields.push({key:"house", label:"House", kind:"reference", targetTypeId:TYPE_HOUSE});
+      if (type.id === TYPE_CHARACTER) {
+        copy.fields.push({key:"house", label:"House", kind:"reference", targetTypeId:TYPE_HOUSE});
+        copy.fields.push({key:"faction", label:"Faction", kind:"reference", targetTypeId:TYPE_FACTION});
+      }
       return copy;
     }), structuredClone(HOUSE_TYPE)],
     files: [
@@ -147,6 +150,7 @@ export function createSampleWorld(): World {
         culture: "culture-high-valyrian",
         gods: ["god-vhael"],
         house: "house-vael",
+        faction: "faction-vael",
         home: "place-emberhold",
       }),
       file("char-lysara", "lysara", TYPE_CHARACTER, "Lysara Vael", {
@@ -165,6 +169,7 @@ export function createSampleWorld(): World {
         culture: "culture-high-valyrian",
         gods: ["god-vhael"],
         house: "house-vael",
+        faction: "faction-vael",
         home: "place-emberhold",
       }),
       file("char-maera", "maera", TYPE_CHARACTER, "Maera of the Docks", {
@@ -182,6 +187,7 @@ export function createSampleWorld(): World {
         race: "race-tidefolk",
         culture: "culture-harbor-compact",
         gods: ["god-tides"],
+        faction: "faction-compact",
         home: "place-harbor",
       }),
       file("char-bren", "bren", TYPE_CHARACTER, "Bren of Highcairn", {
@@ -200,6 +206,40 @@ export function createSampleWorld(): World {
         culture: "culture-cliff-clans",
         gods: ["god-witness"],
         home: "place-highcairn",
+      }),
+      file("faction-vael", "house-vael-power", TYPE_FACTION, "House Vael", {
+        explanation:
+          "House Vael is the High Valyrian power seated at Emberhold. Its forges, marriages, and remembered slights shape who may tax the river road.",
+        goals:
+          "Keep Emberhold's forges lit, collect the harbor levy, and remind the Glass Harbor that dragonblood still rules the coast.",
+        holdings: ["place-emberhold"],
+        members: ["char-aurion", "char-lysara"],
+        rivals: ["faction-compact"],
+        allies: [],
+        resource: "marks",
+        stock: 40,
+        pressure_kind: "debt",
+        pressure_level: 2,
+        pressure_threshold: 5,
+        pressure_note:
+          "The unpaid harbor levy is a private Vael debt. House members treat it as a secret until the Compact forces it into the open.",
+      }),
+      file("faction-compact", "harbor-compact-power", TYPE_FACTION, "Harbor Compact", {
+        explanation:
+          "The Harbor Compact is the Tidefolk authority of the Glass Harbor. Guild masters, pilots, and posted witnesses keep the river mouth open.",
+        goals:
+          "Keep the river harvest moving, refuse a levy the Compact never voted, and make Emberhold pay a fair tide-price.",
+        holdings: ["place-harbor"],
+        members: ["char-maera"],
+        rivals: ["faction-vael"],
+        allies: [],
+        resource: "marks",
+        stock: 18,
+        pressure_kind: "failed_harvest",
+        pressure_level: 1,
+        pressure_threshold: 3,
+        pressure_note:
+          "A failed river harvest has emptied the Compact stores. Dock talk will start as soon as the shortage can no longer be hidden.",
       }),
     ],
   };

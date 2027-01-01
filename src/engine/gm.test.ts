@@ -273,9 +273,11 @@ describe("GM run_rule", () => {
     const gm = createGM(record, SAMPLE_CAMPAIGN_ID, "char-aurion");
     expect(gm.run_rule("go to Highcairn")).toEqual([
       { kind: "move", entityId: "char-aurion", locationId: "place-highcairn" },
+      { kind: "advance_calendar", days: 1 },
     ]);
     expect(gm.run_rule("travel to The Glass Harbor.")).toEqual([
       { kind: "move", entityId: "char-aurion", locationId: "place-harbor" },
+      { kind: "advance_calendar", days: 1 },
     ]);
     expect(gm.run_rule("  Go   to   Emberhold  ")).toEqual([
       { kind: "move", entityId: "char-aurion", locationId: "place-emberhold" },
