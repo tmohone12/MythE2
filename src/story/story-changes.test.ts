@@ -5,7 +5,7 @@ import { startScene, stageChanges, restoreScene, applyPlayOverlay } from "./jour
 import { runScene } from "./run";
 import { sceneTools } from "./gm-tools";
 import { namesAreClose } from "@/engine/story-changes";
-import { saveSceneFiles, readScene } from "@/storage/story-files";
+import { chipsFromEntry, saveSceneFiles, readScene } from "@/storage/story-files";
 import type { StoryMessage } from "@/storage/types";
 
 const world = createSampleWorld();
@@ -227,6 +227,84 @@ describe("lasting story changes", () => {
     ]));
     expect(injured.record.snapshot.scenes[0].locationId).toBe("place-emberhold-hall");
     expect(injured.record.snapshot.scenes[0].participantIds).toEqual(expect.arrayContaining([actor, "char-lysara", "char-maera"]));
+  });
+
+  it("adds only exact-location characters on arrival, and caps a crowded city", () => {
+    const nested = structuredClone(world);
+    nested.files.push(
+      { id: "place-region", slug: "region", typeId: "type-place", name: "The Region", values: { explanation: "A region.", parent: null, kind: "region" } },
+      { id: "place-city", slug: "city", typeId: "type-place", name: "The City", values: { explanation: "A city.", parent: "place-region", kind: "city" } },
+      { id: "place-building", slug: "building", typeId: "type-place", name: "The Building", values: { explanation: "A building.", parent: "place-city", kind: "building" } },
+      { id: "place-room", slug: "room", typeId: "type-place", name: "The Room", values: { explanation: "A room.", parent: "place-building", kind: "room" } },
+      { id: "place-terrace", slug: "terrace", typeId: "type-place", name: "The Terrace", values: { explanation: "A terrace.", parent: "place-building", kind: "room" } },
+    );
+    const levels = ["place-region", "place-city", "place-building", "place-room", "place-terrace"];
+    for (let index = 0; index < 28; index += 1) {
+      nested.files.push({
+        id: `char-extra-${index}`,
+        slug: `extra-${index}`,
+        typeId: "type-character",
+        name: `Extra ${index}`,
+        values: {
+          bio: "A local.",
+          appearance: "Plain clothes.",
+          race: "race-valyrian",
+          culture: "culture-high-valyrian",
+          home: index < 12 ? "place-city" : levels[index % levels.length],
+        },
+      });
+    }
+    const start = startScene(nested, "nested-arrival", actor, "place-room");
+    start.snapshot.scenes[0].locationId = "place-room";
+    start.snapshot.campaigns[0].locations[actor] = "place-room";
+    start.snapshot.scenes[0].participantIds = [actor];
+    const roomMove = stageChanges(start, "to-terrace", actor, [
+      { kind: "move", entityId: actor, locationId: "place-terrace" },
+    ]);
+    const terraceIds = roomMove.record.snapshot.scenes[0].participantIds;
+    expect(terraceIds).toContain(actor);
+    expect(terraceIds.every((id) => id === actor || roomMove.record.snapshot.campaigns[0].locations[id] === "place-terrace")).toBe(true);
+    expect(terraceIds.length).toBeLessThanOrEqual(8);
+    expect(terraceIds.length).toBeGreaterThan(1);
+    const cityMove = stageChanges(roomMove.record, "to-city", actor, [
+      { kind: "move", entityId: actor, locationId: "place-city" },
+    ]);
+    const cityIds = cityMove.record.snapshot.scenes[0].participantIds;
+    expect(cityIds).toContain(actor);
+    expect(cityIds.every((id) => id === actor || cityMove.record.snapshot.campaigns[0].locations[id] === "place-city")).toBe(true);
+    expect(cityIds.length).toBe(8);
+  });
+
+  it("keeps the player in the scene if their status changes, and lets a returned character rejoin", () => {
+    const start = startScene(world, "status-return", actor, "place-emberhold");
+    const gm = createGM(start, start.snapshot.campaigns[0].id, actor);
+    const playerDead = stageChanges(start, "player-status", actor, gm.update([
+      { kind: "set_status", entityId: actor, status: "dead" },
+    ]));
+    expect(playerDead.record.snapshot.scenes[0].participantIds).toContain(actor);
+    expect(playerDead.record.snapshot.campaigns[0].statuses?.[actor]).toBe("dead");
+    const living = startScene(world, "status-return-2", actor, "place-emberhold");
+    const missing = stageChanges(living, "missing-1", actor, createGM(living, living.snapshot.campaigns[0].id, actor).update([
+      { kind: "set_status", entityId: "char-lysara", status: "missing" },
+    ]));
+    expect(missing.record.snapshot.scenes[0].participantIds).not.toContain("char-lysara");
+    const returned = stageChanges(missing.record, "alive-1", actor, createGM(missing.record, missing.record.snapshot.campaigns[0].id, actor).update([
+      { kind: "set_status", entityId: "char-lysara", status: "alive" },
+    ]));
+    expect(returned.record.snapshot.scenes[0].participantIds).toContain("char-lysara");
+  });
+
+  it("labels a deleted record chip without a link", () => {
+    const start = startScene(world, "chip-deleted", actor, "place-emberhold");
+    const gm = createGM(start, start.snapshot.campaigns[0].id, actor);
+    const gained = stageChanges(start, "gain-chip", actor, gm.update([{
+      kind: "gain_item", characterId: actor, itemId: "", slug: "", name: "Chart glass", description: "A small lens.",
+    }]));
+    const itemId = gained.record.snapshot.campaigns[0].heldItems?.[actor]?.[0]?.itemId;
+    const cleaned = applyPlayOverlay(gained.record, { edits: {}, deleted: [itemId!] });
+    const chips = chipsFromEntry(gained.entry, cleaned.snapshot, actor, "chip-deleted");
+    expect(chips[0]?.label).toContain("(deleted)");
+    expect(chips[0]?.href).toBeNull();
   });
 
   it("cascade-cleans a deleted held item so the story still loads", () => {

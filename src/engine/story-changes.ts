@@ -201,44 +201,68 @@ function parentPlaceId(snapshot: EngineSnapshot, placeId: string): string | null
   return typeof parent === "string" && parent ? parent : null;
 }
 
-/** True when two places are the same, or one sits inside the other. */
-export function placesSharePresence(snapshot: EngineSnapshot, leftId: string, rightId: string): boolean {
-  if (!leftId || !rightId) return false;
-  if (leftId === rightId) return true;
-  const walk = (start: string, target: string) => {
-    const seen = new Set<string>();
-    let current: string | null = start;
-    while (current && !seen.has(current)) {
-      if (current === target) return true;
-      seen.add(current);
-      current = parentPlaceId(snapshot, current);
-    }
-    return false;
-  };
-  return walk(leftId, rightId) || walk(rightId, leftId);
+export const MAX_SCENE_ARRIVALS = 8;
+
+export function isAncestorPlace(snapshot: EngineSnapshot, ancestorId: string, placeId: string): boolean {
+  if (!ancestorId || !placeId || ancestorId === placeId) return false;
+  const seen = new Set<string>();
+  let current = parentPlaceId(snapshot, placeId);
+  while (current && !seen.has(current)) {
+    if (current === ancestorId) return true;
+    seen.add(current);
+    current = parentPlaceId(snapshot, current);
+  }
+  return false;
 }
 
-export function characterPresentAt(snapshot: EngineSnapshot, campaignId: string, characterId: string, placeId: string): boolean {
+function relatedToPlayer(campaign: CampaignState, playerId: string, characterId: string): boolean {
+  if ((campaign.bonds ?? []).some((bond) =>
+    (bond.fromId === playerId && bond.toId === characterId) || (bond.fromId === characterId && bond.toId === playerId))) {
+    return true;
+  }
+  const links = campaign.relationships[playerId] ?? {};
+  return Object.values(links).some((value) => Array.isArray(value) ? value.includes(characterId) : value === characterId);
+}
+
+function canJoinScene(campaign: CampaignState, characterId: string): boolean {
+  const status = statusOf(campaign, characterId);
+  return status !== "missing" && status !== "dead" && status !== "imprisoned";
+}
+
+/** Exact stored location only. Ancestors and descendants never add anyone. */
+export function characterLocatedExactlyAt(snapshot: EngineSnapshot, campaignId: string, characterId: string, placeId: string): boolean {
   const campaign = snapshot.campaigns.find((item) => item.id === campaignId);
   if (!campaign) return false;
   ensureCampaignPlayState(campaign);
-  if (statusOf(campaign, characterId) === "missing") return false;
-  const locationId = campaign.locations[characterId];
-  return Boolean(locationId && placesSharePresence(snapshot, locationId, placeId));
+  return campaign.locations[characterId] === placeId && canJoinScene(campaign, characterId);
 }
 
-/** Who is present after the player arrives somewhere. Authored lists are not rebuilt while the player stays. */
+/** Who is present after the player arrives. Exact location only, capped, relationships first. */
 export function participantsAfterPlayerArrival(snapshot: EngineSnapshot, campaignId: string): string[] {
   const campaign = snapshot.campaigns.find((item) => item.id === campaignId);
   const scene = snapshot.scenes.find((item) => item.campaignId === campaignId);
   if (!campaign || !scene) return [];
   ensureCampaignPlayState(campaign);
-  const ids = snapshot.entities
+  const playerId = campaign.playerCharacterId ?? "";
+  const others = snapshot.entities
     .filter((entity) => snapshot.types.find((type) => type.id === entity.typeId)?.designation === "character")
-    .filter((entity) => characterPresentAt(snapshot, campaignId, entity.id, scene.locationId))
+    .filter((entity) => entity.id !== playerId)
+    .filter((entity) => characterLocatedExactlyAt(snapshot, campaignId, entity.id, scene.locationId))
+    .sort((left, right) => {
+      const leftRelated = playerId && relatedToPlayer(campaign, playerId, left.id) ? 0 : 1;
+      const rightRelated = playerId && relatedToPlayer(campaign, playerId, right.id) ? 0 : 1;
+      return leftRelated - rightRelated || left.name.localeCompare(right.name);
+    })
+    .slice(0, Math.max(0, MAX_SCENE_ARRIVALS - (playerId ? 1 : 0)))
     .map((entity) => entity.id);
-  if (campaign.playerCharacterId && !ids.includes(campaign.playerCharacterId)) ids.unshift(campaign.playerCharacterId);
-  return ids;
+  return playerId ? [playerId, ...others] : others;
+}
+
+/** An authored participant stays if they moved only to an ancestor of the current room. */
+export function npcMoveRemovesFromScene(snapshot: EngineSnapshot, scenePlaceId: string, destinationId: string): boolean {
+  if (destinationId === scenePlaceId) return false;
+  if (isAncestorPlace(snapshot, destinationId, scenePlaceId)) return false;
+  return true;
 }
 
 export function addParticipant(snapshot: EngineSnapshot, campaignId: string, characterId: string): void {

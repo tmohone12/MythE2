@@ -38,9 +38,8 @@ const DROP_ORDER: PromptSectionId[] = [
   "lore",
   "beliefs",
   "world",
-  "player",
 ];
-const KEEP_SECTIONS = new Set<PromptSectionId>(["role", "scene", "npcs", "dialogue", "situational", "narration"]);
+const KEEP_SECTIONS = new Set<PromptSectionId>(["role", "scene", "player", "npcs", "dialogue", "situational", "narration"]);
 
 export function narrationFromStory(story: StoryManifest | null | undefined, worldPremise: string): NarrationSettings {
   return {

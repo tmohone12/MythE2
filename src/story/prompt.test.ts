@@ -140,6 +140,7 @@ describe("compiled GM prompt", () => {
     expect(compiled.prompt).toContain("## This turn");
     expect(compiled.prompt.length).toBeLessThanOrEqual(32000);
     expect(compiled.prompt).toContain("## Present characters");
+    expect(compiled.prompt).toContain("## Player character");
     expect(compiled.sections.dialogue).toBeTruthy();
     if (compiled.omittedDetails.some((item) => item.startsWith("section:"))) {
       expect(compiled.omittedDetails.some((item) => item === "section:memories" || item === "section:story" || item === "section:lore")).toBe(true);

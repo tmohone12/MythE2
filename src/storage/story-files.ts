@@ -108,15 +108,17 @@ export function chipsFromEntry(entry: JournalEntry, snapshot: import("@/engine/t
       const change = event.payload as unknown as import("@/engine/types").ProposedChange;
       const target = changeTarget(change);
       const record = target ? snapshot.entities.find((item) => item.id === target.id) : undefined;
+      const deleted = Boolean(target?.id && !record);
       const slug = record?.slug ?? target?.slug ?? null;
       const type = snapshot.types.find((item) => item.id === record?.typeId);
       let href: string | null = null;
-      if (slug && record && created.has(record.id)) href = `/play/${storyId}/records/${slug}`;
-      else if (slug && type?.designation === "character") href = `/characters/${slug}`;
-      else if (slug && type?.designation === "place") href = `/places/${slug}`;
-      else if (slug) href = `/files/${slug}`;
+      if (!deleted && slug && record && created.has(record.id)) href = `/play/${storyId}/records/${slug}`;
+      else if (!deleted && slug && type?.designation === "character") href = `/characters/${slug}`;
+      else if (!deleted && slug && type?.designation === "place") href = `/places/${slug}`;
+      else if (!deleted && slug) href = `/files/${slug}`;
+      const label = changeLabel(change, snapshot, actorId);
       return {
-        label: changeLabel(change, snapshot, actorId),
+        label: deleted ? `${label} (deleted)` : label,
         recordId: target?.id ?? null,
         slug,
         href,

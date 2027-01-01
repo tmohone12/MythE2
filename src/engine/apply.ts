@@ -6,7 +6,8 @@ import {
   isCharacterStatus,
   isRelationshipType,
   addParticipant,
-  characterPresentAt,
+  characterLocatedExactlyAt,
+  npcMoveRemovesFromScene,
   participantsAfterPlayerArrival,
   removeParticipant,
 } from "./story-changes";
@@ -238,9 +239,9 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
       scene.locationId = change.locationId;
       scene.participantIds = participantsAfterPlayerArrival(snapshot, campaignId);
     } else if (scene) {
-      if (characterPresentAt(snapshot, campaignId, change.entityId, scene.locationId)) {
+      if (change.locationId === scene.locationId && characterLocatedExactlyAt(snapshot, campaignId, change.entityId, scene.locationId)) {
         addParticipant(snapshot, campaignId, change.entityId);
-      } else {
+      } else if (npcMoveRemovesFromScene(snapshot, scene.locationId, change.locationId)) {
         removeParticipant(snapshot, campaignId, change.entityId);
       }
     }
@@ -318,7 +319,7 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
     current.heldItems![change.id] = [];
     current.createdIds!.push(change.id);
     const scene = snapshot.scenes.find((item) => item.campaignId === campaignId);
-    if (scene && characterPresentAt(snapshot, campaignId, change.id, scene.locationId)) {
+    if (scene && change.placeId === scene.locationId) {
       addParticipant(snapshot, campaignId, change.id);
     }
     return;
@@ -345,7 +346,16 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
   }
   if (change.kind === "set_status") {
     current.statuses![change.entityId] = change.status;
-    if (change.status === "missing") removeParticipant(snapshot, campaignId, change.entityId);
+    const playerId = current.playerCharacterId;
+    if (change.entityId === playerId) return;
+    if (change.status === "missing" || change.status === "dead" || change.status === "imprisoned") {
+      removeParticipant(snapshot, campaignId, change.entityId);
+      return;
+    }
+    const scene = snapshot.scenes.find((item) => item.campaignId === campaignId);
+    if (scene && current.locations[change.entityId] === scene.locationId) {
+      addParticipant(snapshot, campaignId, change.entityId);
+    }
     return;
   }
   if (change.kind === "set_relationship") {
