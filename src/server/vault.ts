@@ -102,20 +102,42 @@ export async function saveWorld(tx: VaultTx, next: World, options?: { repairStor
 
 export async function settings(tx: VaultTx): Promise<NarratorSave> {
   const raw = await tx.read("private/narrator.json");
-  if (raw === null) return {provider:"auto", keys:{...EMPTY_KEYS}};
+  if (raw === null) return {provider:"auto", keys:{...EMPTY_KEYS}, model:"", baseUrl:""};
   const saved: NarratorSave = JSON.parse(raw);
   const keys = { ...EMPTY_KEYS, ...saved.keys };
   if (!NARRATOR_PROVIDERS.includes(saved.provider) || Object.keys(EMPTY_KEYS).some(key => typeof keys[key as keyof typeof EMPTY_KEYS] !== "string")) throw new Error("Invalid narrator settings.");
-  return { provider: saved.provider, keys };
+  return {
+    provider: saved.provider,
+    keys,
+    model: typeof saved.model === "string" ? saved.model : "",
+    baseUrl: typeof saved.baseUrl === "string" ? saved.baseUrl : "",
+  };
+}
+
+function cleanBaseUrl(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error("The OpenAI-compatible base URL is not valid.");
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new Error("The OpenAI-compatible base URL is not valid.");
+  return trimmed.replace(/\/+$/, "");
 }
 
 export async function configure(tx: VaultTx, incoming: NarratorSave) {
   if (!NARRATOR_PROVIDERS.includes(incoming?.provider)) throw new Error("Unknown narrator.");
-  const { keys } = await settings(tx);
+  const current = await settings(tx);
+  const keys = { ...current.keys };
   for (const key of Object.keys(EMPTY_KEYS) as (keyof typeof EMPTY_KEYS)[]) {
-    keys[key] = incoming.keys[key]?.trim() || keys[key];
+    if (incoming.clear?.[key]) keys[key] = "";
+    else keys[key] = incoming.keys[key]?.trim() || keys[key];
   }
-  tx.write("private/narrator.json", json({provider:incoming.provider, keys}));
+  const model = typeof incoming.model === "string" ? incoming.model.trim() : (current.model ?? "");
+  const baseUrl = typeof incoming.baseUrl === "string" ? cleanBaseUrl(incoming.baseUrl) : (current.baseUrl ?? "");
+  tx.write("private/narrator.json", json({provider:incoming.provider, keys, model, baseUrl}));
 }
 
 export async function start(tx: VaultTx, id: string, characterId: string) {

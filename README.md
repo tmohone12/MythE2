@@ -28,7 +28,7 @@ Set `IMAGE_PROVIDER`, `IMAGE_MODEL`, and either `IMAGE_API_KEY` or the existing 
 
 ## Narrator keys
 
-Add an OpenAI, xAI, OpenAI-compatible, Anthropic, or Google key in the builder under Narrator, or set the matching environment values. For a server, set `NARRATOR_PROVIDER`, the key, and `NARRATOR_MODEL`. OpenAI-compatible services such as OpenRouter and Z.ai also need `NARRATOR_BASE_URL` and `NARRATOR_API_KEY`. Keys are never shown back to the player. With no key, the stand-in tells the story.
+Add an OpenAI, xAI, OpenRouter, NanoGPT, OpenAI-compatible, Anthropic, or Google key in the builder under Settings, or set the matching environment values. For a server, set `NARRATOR_PROVIDER`, the key, and `NARRATOR_MODEL`. OpenRouter uses `https://openrouter.ai/api/v1`. NanoGPT uses `https://api.nano-gpt.com/api/v1`. A server that still sets `NARRATOR_PROVIDER=compatible` with an OpenRouter base URL keeps working and appears as OpenRouter in Settings. Other OpenAI-compatible services need a base URL and key. Settings can list live models from the provider. Keys are never shown back to the browser. Players never see model names. With no key, the stand-in tells the story.
 
 ## Build a story with an agent or the CLI
 

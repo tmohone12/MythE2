@@ -1,7 +1,10 @@
 import type { DirectorDecision, EventCandidate } from "@/engine/types";
 import { constrainDecision, fallbackDecision } from "@/engine/world-clock";
 import {
+  aliasHostKeys,
   chosenProvider,
+  envBaseUrl,
+  fillKeys,
   liveTarget,
   mergeKeys,
   resolveProvider,
@@ -15,17 +18,9 @@ export interface DirectorInput {
   arcText?: string;
   provider?: string;
   keys?: Partial<NarratorKeys>;
+  model?: string;
+  baseUrl?: string;
   generate?: (chat: ChatTurn[]) => Promise<string>;
-}
-
-function storedKeys(keys: Partial<NarratorKeys> | undefined): NarratorKeys {
-  return {
-    openai: keys?.openai?.trim() ?? "",
-    xai: keys?.xai?.trim() ?? "",
-    compatible: keys?.compatible?.trim() ?? "",
-    anthropic: keys?.anthropic?.trim() ?? "",
-    google: keys?.google?.trim() ?? "",
-  };
 }
 
 function parseDecision(raw: string, shortlist: EventCandidate[]): DirectorDecision | null {
@@ -62,8 +57,8 @@ export async function directPlot(input: DirectorInput): Promise<DirectorDecision
     return { candidateIds: [], flavor: {}, why: "The shortlist was empty.", source: "none" };
   }
 
-  const keys = mergeKeys(storedKeys(input.keys));
-  const requested = chosenProvider(input.provider);
+  const keys = aliasHostKeys(mergeKeys(fillKeys(input.keys)), input.baseUrl?.trim() || envBaseUrl());
+  const requested = chosenProvider(input.provider, input.baseUrl);
   const active = resolveProvider(requested, keys);
   const standin = fallbackDecision(shortlist, input.arcText ?? "");
   if (!input.generate && active === "standin") {
@@ -101,7 +96,7 @@ export async function directPlot(input: DirectorInput): Promise<DirectorDecision
       text = await input.generate(messages);
     } else {
       if (active === "standin") throw new Error("standin");
-      const target = liveTarget(active, keys);
+      const target = liveTarget(active, keys, { model: input.model, baseUrl: input.baseUrl });
       for await (const chunk of streamProviderReply(target.provider, target.key, messages, target)) {
         text += chunk;
         if (text.length > 2000) break;

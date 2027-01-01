@@ -9,10 +9,12 @@ import { newId } from "@/world/ids";
 import { formatPlayerAction, isActionMode, type ActionMode } from "./actions";
 import { buildNarratorContext } from "./context";
 import {
+  aliasHostKeys,
   chosenProvider,
   collectProviderTurn,
   envBaseUrl,
   envModel,
+  fillKeys,
   liveTarget,
   mergeKeys,
   NarratorError,
@@ -42,6 +44,8 @@ export interface NarratorTurnInput {
   mode?: ActionMode;
   provider?: string;
   keys?: Partial<NarratorKeys>;
+  model?: string;
+  baseUrl?: string;
 }
 
 export function cleanPlayerText(value: unknown): string {
@@ -60,18 +64,8 @@ export function cleanActionMode(value: unknown): ActionMode {
   return value;
 }
 
-function requestedCompatible(provider: string | undefined): boolean {
-  return chosenProvider(provider) === "compatible";
-}
-
-function storedKeys(keys: Partial<NarratorKeys> | undefined): NarratorKeys {
-  return {
-    openai: keys?.openai?.trim() ?? "",
-    xai: keys?.xai?.trim() ?? "",
-    compatible: keys?.compatible?.trim() ?? "",
-    anthropic: keys?.anthropic?.trim() ?? "",
-    google: keys?.google?.trim() ?? "",
-  };
+function requestedCompatible(provider: string | undefined, baseUrl?: string): boolean {
+  return chosenProvider(provider, baseUrl) === "compatible";
 }
 
 interface SceneInput extends NarratorTurnInput {
@@ -130,12 +124,14 @@ export async function runScene(
   const day = campaign.calendarDay;
   let locationId = record.snapshot.scenes[0].locationId;
   const context = buildNarratorContext(world, character, locationId);
-  const keys = mergeKeys(storedKeys(input.keys));
-  if (!envBaseUrl() || !envModel()) keys.compatible = requestedCompatible(input.provider) ? keys.compatible : "";
-  const requested = chosenProvider(input.provider);
+  const saved = { model: input.model, baseUrl: input.baseUrl };
+  const keys = aliasHostKeys(mergeKeys(fillKeys(input.keys)), input.baseUrl?.trim() || envBaseUrl());
+  const compatibleReady = Boolean((input.baseUrl?.trim() || envBaseUrl()) && (input.model?.trim() || envModel()));
+  if (!compatibleReady) keys.compatible = requestedCompatible(input.provider, input.baseUrl) ? keys.compatible : "";
+  const requested = chosenProvider(input.provider, input.baseUrl);
   const active = resolveProvider(requested, keys);
   if (requested === "compatible" && active === "standin") {
-    throw new NarratorError("Set NARRATOR_BASE_URL, NARRATOR_API_KEY, and NARRATOR_MODEL for the OpenAI-compatible narrator.");
+    throw new NarratorError("Set the OpenAI-compatible base URL, key, and model in Settings, or set NARRATOR_BASE_URL, NARRATOR_API_KEY, and NARRATOR_MODEL.");
   }
   const historyPreview = input.history;
   const player = action ? formatPlayerAction(mode, action) : retry ? historyPreview.at(-1)?.content ?? null : null;
@@ -161,7 +157,7 @@ export async function runScene(
       kind === "continue" ? "Continue without repeating the player's previous action." : "",
       outcomes.length ? `Resolved effects already applied: ${outcomes.map(describeOutcome).join(" ")}` : "No mechanical changes this turn.",
     ].filter(Boolean).join(" ");
-    const target = active === "standin" ? null : liveTarget(active, keys);
+    const target = active === "standin" ? null : liveTarget(active, keys, saved);
     const nativeTools = Boolean(target && supportsNativeTools(target.provider) && !generate);
     const compiled = compilePrompt({
       record, campaignId, actorId: actor, query, history: input.history, replies,

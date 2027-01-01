@@ -73,7 +73,7 @@ export async function playTurn(
     const archive = buildArchive(story.id, story.character_id, journal, next);
     const result = await runScene({kind:cmd.kind, storyId:story.id, replyId, journal, world, instructions, story: storyManifest, initial:current.initial,
       archive, history:archive.current, placeId:story.place_id, characterId:story.character_id, characterSlug:story.character_slug,
-      playerText:cmd.text, mode:cmd.mode, provider:narrator.provider, keys:narrator.keys}, generate, onText);
+      playerText:cmd.text, mode:cmd.mode, provider:narrator.provider, keys:narrator.keys, model:narrator.model, baseUrl:narrator.baseUrl}, generate, onText);
     updated.journal = [...(cmd.kind === "retry" ? journal.slice(0,-1) : journal), result.entry];
     updated.place_id = result.locationId;
     next.push({id:replyId,role:"narrator",content:result.content,action_mode:null});

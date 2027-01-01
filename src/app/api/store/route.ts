@@ -16,10 +16,14 @@ const MAX_BODY = MAX_WORLD_REQUEST_BYTES;
 function publicNarrator(settings: NarratorSave): NarratorSave {
   return {
     provider: settings.provider,
-    keys: { openai: "", xai: "", compatible: "", anthropic: "", google: "" },
+    keys: { openai: "", xai: "", openrouter: "", nanogpt: "", compatible: "", anthropic: "", google: "" },
+    model: settings.model ?? "",
+    baseUrl: settings.baseUrl ?? "",
     saved: {
       openai: Boolean(settings.keys.openai),
       xai: Boolean(settings.keys.xai),
+      openrouter: Boolean(settings.keys.openrouter),
+      nanogpt: Boolean(settings.keys.nanogpt),
       compatible: Boolean(settings.keys.compatible),
       anthropic: Boolean(settings.keys.anthropic),
       google: Boolean(settings.keys.google),

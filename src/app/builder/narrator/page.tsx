@@ -1,20 +1,45 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ModelPicker, type ListedModel } from "@/components/ModelPicker";
 import { getClientStore } from "@/storage/client";
 import { EMPTY_KEYS, type NarratorSave } from "@/storage/types";
-import { NARRATOR_PROVIDERS, resolveProvider, type NarratorProviderId } from "@/story/provider-choice";
+import { NARRATOR_PROVIDERS, resolveProvider, type NarratorKeys, type NarratorProviderId } from "@/story/provider-choice";
 
 interface EnvStatus {
   openai: boolean;
   xai: boolean;
+  openrouter: boolean;
+  nanogpt: boolean;
   compatible: boolean;
   anthropic: boolean;
   google: boolean;
+  env: {
+    openai: boolean;
+    xai: boolean;
+    openrouter: boolean;
+    nanogpt: boolean;
+    compatible: boolean;
+    anthropic: boolean;
+    google: boolean;
+  };
   provider: string;
+  active: string;
   model: string;
-  baseUrl: boolean;
+  savedModel: string;
+  baseUrl: string;
+  compatibleBaseUrl: string;
 }
+
+const KEY_FIELDS: { id: keyof NarratorKeys; label: string; clear: string }[] = [
+  { id: "openai", label: "OpenAI", clear: "clearOpenai" },
+  { id: "xai", label: "xAI", clear: "clearXai" },
+  { id: "openrouter", label: "OpenRouter", clear: "clearOpenrouter" },
+  { id: "nanogpt", label: "NanoGPT", clear: "clearNanogpt" },
+  { id: "compatible", label: "OpenAI-compatible", clear: "clearCompatible" },
+  { id: "anthropic", label: "Anthropic", clear: "clearAnthropic" },
+  { id: "google", label: "Google", clear: "clearGoogle" },
+];
 
 function statusLine(configured: boolean, fromEnv: boolean, label: string): string {
   if (configured && fromEnv) return `${label} key is available from the app settings.`;
@@ -26,13 +51,45 @@ function asProvider(value: string): NarratorProviderId {
   return NARRATOR_PROVIDERS.includes(value as NarratorProviderId) ? (value as NarratorProviderId) : "auto";
 }
 
+const EMPTY_STATUS: EnvStatus = {
+  openai: false, xai: false, openrouter: false, nanogpt: false, compatible: false, anthropic: false, google: false,
+  env: { openai: false, xai: false, openrouter: false, nanogpt: false, compatible: false, anthropic: false, google: false },
+  provider: "", active: "", model: "", savedModel: "", baseUrl: "", compatibleBaseUrl: "",
+};
+
 export default function NarratorSettingsPage() {
-  const [settings, setSettings] = useState<NarratorSave>({ provider: "auto", keys: { ...EMPTY_KEYS } });
-  const [env, setEnv] = useState<EnvStatus>({
-    openai: false, xai: false, compatible: false, anthropic: false, google: false, provider: "", model: "", baseUrl: false,
-  });
+  const [settings, setSettings] = useState<NarratorSave>({ provider: "auto", keys: { ...EMPTY_KEYS }, model: "", baseUrl: "" });
+  const [env, setEnv] = useState<EnvStatus>(EMPTY_STATUS);
+  const [provider, setProvider] = useState<NarratorProviderId>("auto");
+  const [model, setModel] = useState("");
+  const [customModel, setCustomModel] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [models, setModels] = useState<ListedModel[]>([]);
+  const [modelError, setModelError] = useState("");
+  const [loadingModels, setLoadingModels] = useState(false);
   const [ready, setReady] = useState(false);
   const [savedNote, setSavedNote] = useState("");
+
+  async function loadModels(nextProvider: string) {
+    if (nextProvider === "standin") {
+      setModels([]);
+      setModelError("");
+      return;
+    }
+    setLoadingModels(true);
+    setModelError("");
+    try {
+      const response = await fetch(`/api/narrator/models?provider=${encodeURIComponent(nextProvider)}`, { cache: "no-store" });
+      const payload = (await response.json()) as { models?: ListedModel[]; error?: string };
+      if (!response.ok) throw new Error(payload.error || "The model list could not be loaded.");
+      setModels(payload.models ?? []);
+    } catch (caught) {
+      setModels([]);
+      setModelError(caught instanceof Error ? caught.message : "The model list could not be loaded.");
+    } finally {
+      setLoadingModels(false);
+    }
+  }
 
   useEffect(() => {
     void (async () => {
@@ -41,49 +98,82 @@ export default function NarratorSettingsPage() {
         store.loadNarrator(),
         fetch("/api/narrator-status", { cache: "no-store" }).then((response) => response.json() as Promise<EnvStatus>),
       ]);
+      const active = asProvider(status.provider || narrator.provider);
       setSettings(narrator);
       setEnv(status);
+      setProvider(active);
+      setModel(status.model || narrator.model || "");
+      setCustomModel(status.model || narrator.model || "");
+      setBaseUrl(narrator.baseUrl || status.compatibleBaseUrl || "");
       setReady(true);
+      await loadModels(active);
     })();
   }, []);
 
   const saved = {
-    openai: Boolean(settings.keys.openai || settings.saved?.openai),
-    xai: Boolean(settings.keys.xai || settings.saved?.xai),
-    compatible: Boolean(settings.keys.compatible || settings.saved?.compatible),
-    anthropic: Boolean(settings.keys.anthropic || settings.saved?.anthropic),
-    google: Boolean(settings.keys.google || settings.saved?.google),
+    openai: Boolean(settings.saved?.openai),
+    xai: Boolean(settings.saved?.xai),
+    openrouter: Boolean(settings.saved?.openrouter),
+    nanogpt: Boolean(settings.saved?.nanogpt),
+    compatible: Boolean(settings.saved?.compatible),
+    anthropic: Boolean(settings.saved?.anthropic),
+    google: Boolean(settings.saved?.google),
   };
   const keys = {
-    openai: settings.keys.openai || (env.openai ? "env" : ""),
-    xai: settings.keys.xai || (env.xai ? "env" : ""),
-    compatible: settings.keys.compatible || (env.compatible ? "env" : ""),
-    anthropic: settings.keys.anthropic || (env.anthropic ? "env" : ""),
-    google: settings.keys.google || (env.google ? "env" : ""),
+    openai: saved.openai || env.openai ? "set" : "",
+    xai: saved.xai || env.xai ? "set" : "",
+    openrouter: saved.openrouter || env.openrouter ? "set" : "",
+    nanogpt: saved.nanogpt || env.nanogpt ? "set" : "",
+    compatible: saved.compatible || env.compatible ? "set" : "",
+    anthropic: saved.anthropic || env.anthropic ? "set" : "",
+    google: saved.google || env.google ? "set" : "",
   };
-  const chosen = asProvider(env.provider || settings.provider);
-  const usingStandIn = resolveProvider(chosen, keys) === "standin";
+  const usingStandIn = resolveProvider(provider, keys) === "standin";
+  const chosenModel = customModel.trim() || model;
+
+  const pickerModels = useMemo(() => {
+    if (!chosenModel || models.some((item) => item.id === chosenModel)) return models;
+    return [{ id: chosenModel, name: chosenModel }, ...models];
+  }, [chosenModel, models]);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const formData = new FormData(form);
     const store = await getClientStore();
-    const current = await store.loadNarrator();
+    const nextProvider = asProvider(String(formData.get("provider") ?? provider));
     const next: NarratorSave = {
-      provider: asProvider(String(formData.get("provider") ?? "auto")),
+      provider: nextProvider,
+      model: chosenModel,
+      baseUrl: String(formData.get("baseUrl") ?? baseUrl).trim(),
       keys: {
-        openai: formData.get("clearOpenai") === "on" ? "" : String(formData.get("openaiKey") ?? "").trim() || current.keys.openai,
-        xai: formData.get("clearXai") === "on" ? "" : String(formData.get("xaiKey") ?? "").trim() || current.keys.xai,
-        compatible: formData.get("clearCompatible") === "on" ? "" : String(formData.get("compatibleKey") ?? "").trim() || current.keys.compatible,
-        anthropic:
-          formData.get("clearAnthropic") === "on" ? "" : String(formData.get("anthropicKey") ?? "").trim() || current.keys.anthropic,
-        google: formData.get("clearGoogle") === "on" ? "" : String(formData.get("googleKey") ?? "").trim() || current.keys.google,
+        openai: String(formData.get("openaiKey") ?? "").trim(),
+        xai: String(formData.get("xaiKey") ?? "").trim(),
+        openrouter: String(formData.get("openrouterKey") ?? "").trim(),
+        nanogpt: String(formData.get("nanogptKey") ?? "").trim(),
+        compatible: String(formData.get("compatibleKey") ?? "").trim(),
+        anthropic: String(formData.get("anthropicKey") ?? "").trim(),
+        google: String(formData.get("googleKey") ?? "").trim(),
+      },
+      clear: {
+        openai: formData.get("clearOpenai") === "on",
+        xai: formData.get("clearXai") === "on",
+        openrouter: formData.get("clearOpenrouter") === "on",
+        nanogpt: formData.get("clearNanogpt") === "on",
+        compatible: formData.get("clearCompatible") === "on",
+        anthropic: formData.get("clearAnthropic") === "on",
+        google: formData.get("clearGoogle") === "on",
       },
     };
     await store.saveNarrator(next);
+    const status = await fetch("/api/narrator-status", { cache: "no-store" }).then((response) => response.json() as Promise<EnvStatus>);
     setSettings(await store.loadNarrator());
-    setSavedNote("Narrator settings saved.");
-    event.currentTarget.reset();
+    setEnv(status);
+    setProvider(asProvider(status.provider || nextProvider));
+    setModel(status.model || chosenModel);
+    setSavedNote("Narrator settings saved. New story turns will use this choice.");
+    form.reset();
+    await loadModels(asProvider(status.provider || nextProvider));
   }
 
   if (!ready) {
@@ -99,14 +189,14 @@ export default function NarratorSettingsPage() {
       <p className="builder-banner">World builder</p>
       <h1>Settings</h1>
       <p className="lede">
-        The narrator tells the story. Players never see keys, model names, or technical details. Image keys live on the server.
+        The narrator tells the story. Players never see keys, model names, or technical details. This Settings page is for you, so model names are shown here. Image keys live on the server.
       </p>
       {env.provider ? (
         <p className="note">The server is using narrator provider {env.provider}{env.model ? ` with model ${env.model}` : ""}.</p>
       ) : null}
       {usingStandIn ? (
         <p className="note">
-          No narrator key is set, so the game uses a built-in stand-in. You can play now. To use OpenAI, Grok, or an OpenAI-compatible service such as OpenRouter or Z.ai, add a key below or set it on the server.
+          No narrator key is set, so the game uses a built-in stand-in. You can play now. To use OpenAI, Grok, OpenRouter, NanoGPT, or another OpenAI-compatible service, add a key below or set it on the server.
         </p>
       ) : (
         <p className="ok">A narrator key is ready. New story turns will use it.</p>
@@ -115,74 +205,89 @@ export default function NarratorSettingsPage() {
       <form onSubmit={(event) => void onSubmit(event)} className="stack" style={{ marginTop: 28 }}>
         <label>
           Narrator
-          <select name="provider" defaultValue={settings.provider}>
+          <select
+            name="provider"
+            value={provider}
+            onChange={(event) => {
+              const next = asProvider(event.target.value);
+              setProvider(next);
+              void loadModels(next);
+            }}
+          >
             <option value="auto">Use whichever key is available</option>
             <option value="standin">Built-in stand-in</option>
             <option value="openai">OpenAI</option>
             <option value="xai">xAI (Grok)</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="nanogpt">NanoGPT</option>
             <option value="compatible">OpenAI-compatible</option>
             <option value="anthropic">Anthropic</option>
             <option value="google">Google</option>
           </select>
         </label>
 
-        <label>
-          OpenAI key
-          <input name="openaiKey" type="password" autoComplete="off" placeholder="Leave blank to keep the current key" />
-        </label>
-        <p className="note">{statusLine(saved.openai || env.openai, env.openai && !saved.openai, "OpenAI")}</p>
-        <label className="checks">
-          <span>
-            <input type="checkbox" name="clearOpenai" /> Remove saved OpenAI key
-          </span>
-        </label>
+        {provider !== "standin" ? (
+          <>
+            <p className="note">Current model: {chosenModel || "none chosen yet"}.</p>
+            <ModelPicker
+              models={pickerModels}
+              current={chosenModel}
+              loading={loadingModels}
+              error={modelError}
+              onPick={(id) => {
+                setModel(id);
+                setCustomModel(id);
+              }}
+            />
+            <label>
+              Custom model id
+              <input
+                name="customModel"
+                value={customModel}
+                onChange={(event) => {
+                  setCustomModel(event.target.value);
+                  setModel(event.target.value);
+                }}
+                placeholder="Leave the list choice, or type a model id"
+                autoComplete="off"
+              />
+            </label>
+          </>
+        ) : null}
 
-        <label>
-          xAI key
-          <input name="xaiKey" type="password" autoComplete="off" placeholder="Leave blank to keep the current key" />
-        </label>
-        <p className="note">{statusLine(saved.xai || env.xai, env.xai && !saved.xai, "xAI")}</p>
-        <label className="checks">
-          <span>
-            <input type="checkbox" name="clearXai" /> Remove saved xAI key
-          </span>
-        </label>
+        {provider === "compatible" ? (
+          <label>
+            OpenAI-compatible base URL
+            <input
+              name="baseUrl"
+              value={baseUrl}
+              onChange={(event) => setBaseUrl(event.target.value)}
+              placeholder="https://example.com/v1"
+              autoComplete="off"
+            />
+          </label>
+        ) : (
+          <input type="hidden" name="baseUrl" value={baseUrl} />
+        )}
 
-        <label>
-          OpenAI-compatible key
-          <input name="compatibleKey" type="password" autoComplete="off" placeholder="Leave blank to keep the current key" />
-        </label>
-        <p className="note">
-          {statusLine(saved.compatible || env.compatible, env.compatible && !saved.compatible, "OpenAI-compatible")}
-          {" "}The server also needs NARRATOR_BASE_URL and NARRATOR_MODEL.
-        </p>
-        <label className="checks">
-          <span>
-            <input type="checkbox" name="clearCompatible" /> Remove saved OpenAI-compatible key
-          </span>
-        </label>
+        {KEY_FIELDS.map((field) => (
+          <div key={field.id} className="stack">
+            <label>
+              {field.label} key
+              <input name={`${field.id}Key`} type="password" autoComplete="off" placeholder="Leave blank to keep the current key" />
+            </label>
+            <p className="note">{statusLine(saved[field.id] || env[field.id], env.env[field.id] && !saved[field.id], field.label)}</p>
+            <label className="checks">
+              <span>
+                <input type="checkbox" name={field.clear} /> Remove saved {field.label} key
+              </span>
+            </label>
+          </div>
+        ))}
 
-        <label>
-          Anthropic key
-          <input name="anthropicKey" type="password" autoComplete="off" placeholder="Leave blank to keep the current key" />
-        </label>
-        <p className="note">{statusLine(saved.anthropic || env.anthropic, env.anthropic && !saved.anthropic, "Anthropic")}</p>
-        <label className="checks">
-          <span>
-            <input type="checkbox" name="clearAnthropic" /> Remove saved Anthropic key
-          </span>
-        </label>
-
-        <label>
-          Google key
-          <input name="googleKey" type="password" autoComplete="off" placeholder="Leave blank to keep the current key" />
-        </label>
-        <p className="note">{statusLine(saved.google || env.google, env.google && !saved.google, "Google")}</p>
-        <label className="checks">
-          <span>
-            <input type="checkbox" name="clearGoogle" /> Remove saved Google key
-          </span>
-        </label>
+        {provider === "compatible" ? (
+          <p className="note">Save the base URL and key first if the model list cannot load yet.</p>
+        ) : null}
 
         {savedNote ? <p className="ok">{savedNote}</p> : null}
         <div className="actions">
