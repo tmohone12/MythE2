@@ -1,24 +1,30 @@
+"use client";
+
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { use, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { DefinitionBlocks, LinkedBlocks } from "@/components/DefinitionBlocks";
+import { MissingWorld } from "@/components/MissingWorld";
 import { PlayerShell } from "@/components/PlayerShell";
-import { loadWorld } from "@/server/store";
+import { useAppData } from "@/components/AppData";
 import { getFileBySlug, getType, playerHref } from "@/world/lookup";
 import { filePage } from "@/world/resolve";
 
-export default async function WorldFilePage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
-  const { slug } = await params;
-  const world = await loadWorld();
+export default function WorldFilePage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = use(params);
+  const router = useRouter();
+  const { world } = useAppData();
   const file = getFileBySlug(world, slug);
-  if (!file) notFound();
-  const type = getType(world, file.typeId);
-  if (type?.designation === "character" || type?.designation === "place") {
-    redirect(playerHref(world, file));
-  }
+  const type = file ? getType(world, file.typeId) : undefined;
+  const redirectTo =
+    file && (type?.designation === "character" || type?.designation === "place") ? playerHref(world, file) : null;
+
+  useEffect(() => {
+    if (redirectTo) router.replace(redirectTo);
+  }, [redirectTo, router]);
+
+  if (!file) return <MissingWorld />;
+  if (redirectTo) return null;
   const page = filePage(world, file);
 
   return (

@@ -1,21 +1,20 @@
+"use client";
+
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { use } from "react";
 import { DefinitionBlocks, LinkedBlocks } from "@/components/DefinitionBlocks";
+import { MissingWorld } from "@/components/MissingWorld";
 import { PlayerShell } from "@/components/PlayerShell";
-import { loadWorld } from "@/server/store";
+import { useAppData } from "@/components/AppData";
 import { getFileBySlug, getType } from "@/world/lookup";
 import { filePage } from "@/world/resolve";
 
-export default async function PlacePage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
-  const { slug } = await params;
-  const world = await loadWorld();
+export default function PlacePage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = use(params);
+  const { world } = useAppData();
   const file = getFileBySlug(world, slug);
   const type = file ? getType(world, file.typeId) : undefined;
-  if (!file || type?.designation !== "place") notFound();
+  if (!file || type?.designation !== "place") return <MissingWorld />;
   const page = filePage(world, file);
 
   return (

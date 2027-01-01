@@ -1,18 +1,22 @@
-import { notFound } from "next/navigation";
-import { TypeForm } from "@/components/TypeForm";
-import { deleteTypeAction, updateTypeAction } from "@/server/actions";
-import { loadWorld } from "@/server/store";
-import { getTypeBySlug } from "@/world/lookup";
+"use client";
 
-export default async function EditTypePage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
-  const { slug } = await params;
-  const world = await loadWorld();
+import { use, useState } from "react";
+import { useRouter } from "next/navigation";
+import { MissingWorld } from "@/components/MissingWorld";
+import { TypeForm } from "@/components/TypeForm";
+import { useAppData } from "@/components/AppData";
+import { typeDraftFromForm } from "@/world/forms";
+import { getTypeBySlug } from "@/world/lookup";
+import { deleteType, updateType } from "@/world/ops";
+import { WorldError } from "@/world/validate";
+
+export default function EditTypePage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = use(params);
+  const router = useRouter();
+  const { world, saveWorld } = useAppData();
+  const [deleteError, setDeleteError] = useState("");
   const type = getTypeBySlug(world, slug);
-  if (!type) notFound();
+  if (!type) return <MissingWorld builder />;
 
   return (
     <main className="page">
@@ -40,15 +44,36 @@ export default async function EditTypePage({
           <TypeForm
             type={type}
             types={world.types.map((item) => ({ id: item.id, name: item.name }))}
-            action={updateTypeAction}
             submitLabel="Save type"
+            onSave={async (formData) => {
+              try {
+                const result = updateType(world, type.id, typeDraftFromForm(formData));
+                await saveWorld(result.world);
+                return { saved: true };
+              } catch (error) {
+                return { error: error instanceof WorldError || error instanceof Error ? error.message : "Something went wrong." };
+              }
+            }}
           />
-          <form action={deleteTypeAction} className="actions" style={{ marginTop: 28 }}>
-            <input type="hidden" name="typeId" value={type.id} />
-            <button className="button danger" type="submit">
+          <div className="actions" style={{ marginTop: 28 }}>
+            <button
+              className="button danger"
+              type="button"
+              onClick={() => {
+                void (async () => {
+                  try {
+                    await saveWorld(deleteType(world, type.id));
+                    router.push("/builder/types");
+                  } catch (error) {
+                    setDeleteError(error instanceof Error ? error.message : "That type could not be deleted.");
+                  }
+                })();
+              }}
+            >
               Delete type
             </button>
-          </form>
+          </div>
+          {deleteError ? <p className="error">{deleteError}</p> : null}
         </>
       )}
     </main>

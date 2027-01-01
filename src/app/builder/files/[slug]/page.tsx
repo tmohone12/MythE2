@@ -1,22 +1,25 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import { FileForm } from "@/components/FileForm";
-import { deleteFileAction, updateFileAction } from "@/server/actions";
-import { optionsByType } from "@/server/options";
-import { loadWorld } from "@/server/store";
-import { getFileBySlug, getType, playerHref } from "@/world/lookup";
+"use client";
 
-export default async function EditFilePage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
-  const { slug } = await params;
-  const world = await loadWorld();
+import Link from "next/link";
+import { use, useState } from "react";
+import { useRouter } from "next/navigation";
+import { FileForm } from "@/components/FileForm";
+import { MissingWorld } from "@/components/MissingWorld";
+import { useAppData } from "@/components/AppData";
+import { deleteFile, updateFile } from "@/world/ops";
+import { getFile, getFileBySlug, getType, playerHref } from "@/world/lookup";
+import { optionsByType } from "@/world/options";
+import { valuesFromForm } from "@/world/forms";
+import { WorldError } from "@/world/validate";
+
+export default function EditFilePage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = use(params);
+  const router = useRouter();
+  const { world, saveWorld } = useAppData();
+  const [deleteError, setDeleteError] = useState("");
   const file = getFileBySlug(world, slug);
-  if (!file) notFound();
-  const type = getType(world, file.typeId);
-  if (!type) notFound();
+  const type = file ? getType(world, file.typeId) : undefined;
+  if (!file || !type) return <MissingWorld builder />;
 
   return (
     <main className="page">
@@ -29,15 +32,44 @@ export default async function EditFilePage({
         type={type}
         file={file}
         optionsByType={optionsByType(world, file.id)}
-        action={updateFileAction}
         submitLabel="Save changes"
+        onSave={async (formData) => {
+          try {
+            const fileId = String(formData.get("fileId") ?? "");
+            const current = getFile(world, fileId);
+            if (!current) return { error: "That file does not exist." };
+            const currentType = getType(world, current.typeId);
+            if (!currentType) return { error: "That file type does not exist." };
+            const result = updateFile(world, fileId, {
+              name: String(formData.get("name") ?? ""),
+              values: valuesFromForm(currentType, formData),
+            });
+            await saveWorld(result.world);
+            return { saved: true };
+          } catch (error) {
+            return { error: error instanceof WorldError || error instanceof Error ? error.message : "Something went wrong." };
+          }
+        }}
       />
-      <form action={deleteFileAction} className="actions" style={{ marginTop: 28 }}>
-        <input type="hidden" name="fileId" value={file.id} />
-        <button className="button danger" type="submit">
+      <div className="actions" style={{ marginTop: 28 }}>
+        <button
+          className="button danger"
+          type="button"
+          onClick={() => {
+            void (async () => {
+              try {
+                await saveWorld(deleteFile(world, file.id));
+                router.push("/builder");
+              } catch (error) {
+                setDeleteError(error instanceof Error ? error.message : "That file could not be deleted.");
+              }
+            })();
+          }}
+        >
           Delete file
         </button>
-      </form>
+      </div>
+      {deleteError ? <p className="error">{deleteError}</p> : null}
     </main>
   );
 }

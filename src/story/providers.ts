@@ -1,15 +1,13 @@
-export const NARRATOR_PROVIDERS = ["auto", "standin", "openai", "xai", "anthropic", "google"] as const;
+import { type LiveProviderId, type NarratorKeys } from "./provider-choice";
 
-export type NarratorProviderId = (typeof NARRATOR_PROVIDERS)[number];
-
-export type LiveProviderId = Exclude<NarratorProviderId, "auto" | "standin">;
-
-export interface NarratorKeys {
-  openai: string;
-  xai: string;
-  anthropic: string;
-  google: string;
-}
+export {
+  keyFor,
+  NARRATOR_PROVIDERS,
+  resolveProvider,
+  type LiveProviderId,
+  type NarratorKeys,
+  type NarratorProviderId,
+} from "./provider-choice";
 
 export interface ChatTurn {
   role: "system" | "user" | "assistant";
@@ -46,22 +44,6 @@ export function mergeKeys(stored: NarratorKeys, fromEnv: NarratorKeys = envKeys(
     anthropic: stored.anthropic || fromEnv.anthropic,
     google: stored.google || fromEnv.google,
   };
-}
-
-export function keyFor(provider: LiveProviderId, keys: NarratorKeys): string {
-  return keys[provider];
-}
-
-export function resolveProvider(
-  chosen: NarratorProviderId,
-  keys: NarratorKeys,
-): LiveProviderId | "standin" {
-  if (chosen === "standin") return "standin";
-  if (chosen !== "auto") return keyFor(chosen, keys) ? chosen : "standin";
-  for (const provider of ["openai", "xai", "anthropic", "google"] as const) {
-    if (keys[provider]) return provider;
-  }
-  return "standin";
 }
 
 export async function* streamProviderReply(

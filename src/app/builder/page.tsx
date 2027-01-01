@@ -1,10 +1,22 @@
+"use client";
+
 import Link from "next/link";
-import { restoreSampleAction } from "@/server/actions";
-import { loadWorld } from "@/server/store";
+import { useState } from "react";
+import { useAppData } from "@/components/AppData";
 import { filesOfType } from "@/world/lookup";
 
-export default async function BuilderHomePage() {
-  const world = await loadWorld();
+export default function BuilderHomePage() {
+  const { world, restoreSample } = useAppData();
+  const [busy, setBusy] = useState(false);
+
+  async function onRestore() {
+    setBusy(true);
+    try {
+      await restoreSample();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <main className="page wide">
@@ -23,11 +35,9 @@ export default async function BuilderHomePage() {
         <Link className="button" href="/builder/narrator">
           Narrator
         </Link>
-        <form action={restoreSampleAction}>
-          <button className="button" type="submit">
-            Restore sample world
-          </button>
-        </form>
+        <button className="button" type="button" onClick={() => void onRestore()} disabled={busy}>
+          {busy ? "Restoring…" : "Restore sample world"}
+        </button>
       </div>
 
       {world.types.map((type) => {

@@ -1,22 +1,21 @@
+"use client";
+
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { use } from "react";
 import { DefinitionBlocks, LinkedBlocks } from "@/components/DefinitionBlocks";
+import { MissingWorld } from "@/components/MissingWorld";
 import { PlayerShell } from "@/components/PlayerShell";
 import { StartStoryButton } from "@/components/StartStoryButton";
-import { loadWorld } from "@/server/store";
+import { useAppData } from "@/components/AppData";
 import { getFileBySlug, getType } from "@/world/lookup";
 import { characterPage } from "@/world/resolve";
 
-export default async function CharacterPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
-  const { slug } = await params;
-  const world = await loadWorld();
+export default function CharacterPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = use(params);
+  const { world } = useAppData();
   const file = getFileBySlug(world, slug);
   const type = file ? getType(world, file.typeId) : undefined;
-  if (!file || type?.designation !== "character") notFound();
+  if (!file || type?.designation !== "character") return <MissingWorld />;
   const page = characterPage(world, file);
   const culture = page.definitions.find((group) => group.fieldKey === "culture")?.files[0];
   const race = page.definitions.find((group) => group.fieldKey === "race")?.files[0];
@@ -26,9 +25,7 @@ export default async function CharacterPage({
       <main className="page narrow">
         <p className="kicker">Character</p>
         <h1>{page.name}</h1>
-        <p className="meta">
-          {[race?.name, culture?.name].filter(Boolean).join(" · ")}
-        </p>
+        <p className="meta">{[race?.name, culture?.name].filter(Boolean).join(" · ")}</p>
         <StartStoryButton characterSlug={file.slug} label={`Play as ${page.name}`} />
 
         <h2>Bio</h2>

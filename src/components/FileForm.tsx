@@ -1,28 +1,48 @@
 "use client";
 
-import { useActionState } from "react";
-import type { ActionState } from "@/server/actions";
+import { useState } from "react";
 import type { FieldDef, FileType, WorldFile } from "@/world/types";
 
 type Option = { id: string; name: string };
+
+export interface FormSaveResult {
+  error?: string;
+  saved?: boolean;
+}
 
 export function FileForm({
   type,
   file,
   optionsByType,
-  action,
+  onSave,
   submitLabel,
 }: {
   type: FileType;
   file?: WorldFile;
   optionsByType: Record<string, Option[]>;
-  action: (state: ActionState, formData: FormData) => Promise<ActionState>;
+  onSave: (formData: FormData) => Promise<FormSaveResult>;
   submitLabel: string;
 }) {
-  const [state, formAction, pending] = useActionState(action, {});
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [pending, setPending] = useState(false);
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    setSaved(false);
+    const result = await onSave(new FormData(event.currentTarget));
+    setPending(false);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    setSaved(Boolean(result.saved));
+  }
 
   return (
-    <form action={formAction} className="stack">
+    <form onSubmit={(event) => void onSubmit(event)} className="stack">
       {file ? <input type="hidden" name="fileId" value={file.id} /> : null}
       <input type="hidden" name="typeId" value={type.id} />
       <label>
@@ -37,8 +57,8 @@ export function FileForm({
           options={field.targetTypeId ? (optionsByType[field.targetTypeId] ?? []) : []}
         />
       ))}
-      {state.error ? <p className="error">{state.error}</p> : null}
-      {file && state.saved && !pending ? <p className="ok">Saved. Player pages now show these values.</p> : null}
+      {error ? <p className="error">{error}</p> : null}
+      {file && saved && !pending ? <p className="ok">Saved. Player pages now show these values.</p> : null}
       <div className="actions">
         <button className="button" type="submit" disabled={pending}>
           {pending ? "Saving…" : submitLabel}

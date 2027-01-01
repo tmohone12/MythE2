@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { AppDataProvider } from "@/components/AppData";
 import "./globals.css";
 
 const sans = Inter({
@@ -13,8 +14,6 @@ export const metadata: Metadata = {
   description: "Build a world as typed files, then read it as a story.",
 };
 
-export const dynamic = "force-dynamic";
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -22,7 +21,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={sans.variable}>{children}</body>
+      <body className={sans.variable}>
+        <AppDataProvider>{children}</AppDataProvider>
+      </body>
     </html>
   );
 }

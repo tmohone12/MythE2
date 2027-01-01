@@ -1,29 +1,39 @@
 import { formatPlayerAction, isActionMode, type ActionMode } from "./actions";
-import { buildNarratorContext, findMentionedPlace, formatNarratorContext } from "./context";
+import { buildNarratorContext, formatNarratorContext } from "./context";
 import {
   keyFor,
+  mergeKeys,
+  NARRATOR_PROVIDERS,
   NARRATOR_SYSTEM,
   NarratorError,
+  resolveProvider,
   streamProviderReply,
   type ChatTurn,
+  type NarratorKeys,
+  type NarratorProviderId,
 } from "./providers";
 import { streamStandInReply } from "./standin";
-import { loadNarratorRuntime } from "@/server/narrator-settings";
-import {
-  addMessage,
-  characterForStory,
-  getStory,
-  listMessages,
-  removeLastNarrator,
-  setStoryPlace,
-  type StoryMessage,
-} from "@/server/stories";
-import { loadWorld } from "@/server/store";
+import type { StoryMessage } from "@/storage/types";
+import { getFile, getFileBySlug } from "@/world/lookup";
+import type { World } from "@/world/types";
 
 const MAX_PLAYER_CHARS = 2000;
 const HISTORY_LIMIT = 20;
 
 export type TurnKind = "open" | "turn" | "continue" | "retry";
+
+export interface NarratorTurnInput {
+  world: World;
+  characterId: string;
+  characterSlug: string;
+  placeId: string | null;
+  history: StoryMessage[];
+  kind: TurnKind;
+  playerText?: string | null;
+  mode?: ActionMode;
+  provider?: string;
+  keys?: Partial<NarratorKeys>;
+}
 
 export function cleanPlayerText(value: unknown): string {
   if (typeof value !== "string") throw new NarratorError("Write what you do, then send it.");
@@ -41,65 +51,55 @@ export function cleanActionMode(value: unknown): ActionMode {
   return value;
 }
 
-export async function* runNarratorTurn(
-  storyId: string,
-  kind: TurnKind,
-  playerText: string | null = null,
-  mode: ActionMode = "do",
-): AsyncGenerator<string> {
-  const story = await getStory(storyId);
-  if (!story) throw new NarratorError("That story is gone. Start a new one from Play.");
-  const world = await loadWorld();
-  const character = characterForStory(world, story);
+function asProvider(value: string | undefined): NarratorProviderId {
+  return NARRATOR_PROVIDERS.includes(value as NarratorProviderId) ? (value as NarratorProviderId) : "auto";
+}
+
+function storedKeys(keys: Partial<NarratorKeys> | undefined): NarratorKeys {
+  return {
+    openai: keys?.openai?.trim() ?? "",
+    xai: keys?.xai?.trim() ?? "",
+    anthropic: keys?.anthropic?.trim() ?? "",
+    google: keys?.google?.trim() ?? "",
+  };
+}
+
+export async function* runNarratorTurn(input: NarratorTurnInput): AsyncGenerator<string> {
+  const character = getFile(input.world, input.characterId) ?? getFileBySlug(input.world, input.characterSlug);
   if (!character) throw new NarratorError("That character is no longer in this world. Start a new story.");
 
-  let actionText = playerText;
-  if (kind === "turn") {
-    if (!playerText) throw new NarratorError("Write what you do, then send it.");
-    actionText = formatPlayerAction(mode, playerText);
-    const mentioned = findMentionedPlace(world, actionText);
-    if (mentioned) {
-      story.place_id = mentioned.id;
-      await setStoryPlace(story.id, mentioned.id);
-    }
-    await addMessage(story.id, "player", actionText, mode);
+  const history = input.history.slice(-HISTORY_LIMIT);
+  let actionText: string | null = null;
+  if (input.kind === "turn") {
+    if (!input.playerText) throw new NarratorError("Write what you do, then send it.");
+    actionText = formatPlayerAction(input.mode ?? "do", input.playerText);
   }
-
-  if (kind === "retry") {
-    await removeLastNarrator(story.id);
-    const history = await listMessages(story.id);
-    const lastPlayer = [...history].reverse().find((message) => message.role === "player");
-    actionText = lastPlayer?.content ?? null;
-  }
-
-  if (kind === "continue") {
-    const history = await listMessages(story.id);
+  if (input.kind === "retry" || input.kind === "continue") {
     if (history.length === 0) throw new NarratorError("The story has not opened yet.");
-    const lastPlayer = [...history].reverse().find((message) => message.role === "player");
-    actionText = lastPlayer?.content ?? null;
+    actionText = [...history].reverse().find((message) => message.role === "player")?.content ?? null;
   }
 
-  const context = buildNarratorContext(world, character, story.place_id);
-  const runtime = await loadNarratorRuntime();
+  const context = buildNarratorContext(input.world, character, input.placeId);
+  const keys = mergeKeys(storedKeys(input.keys));
+  const active = resolveProvider(asProvider(input.provider), keys);
   let full = "";
-  const continued = kind === "continue";
-  const retry = kind === "retry";
+  const continued = input.kind === "continue";
+  const retry = input.kind === "retry";
 
   try {
-    if (runtime.active === "standin") {
+    if (active === "standin") {
       for await (const chunk of streamStandInReply(
         context,
-        kind === "open" || kind === "continue" ? null : actionText,
+        input.kind === "open" || input.kind === "continue" ? null : actionText,
         { retry, continued },
       )) {
         full += chunk;
         yield chunk;
       }
     } else {
-      const history = (await listMessages(story.id)).slice(-HISTORY_LIMIT);
-      const messages = buildChat(context, history, kind === "open", continued, retry);
-      const key = keyFor(runtime.active, runtime.keys);
-      for await (const chunk of streamProviderReply(runtime.active, key, messages)) {
+      const messages = buildChat(context, history, input.kind === "open", continued, retry);
+      const key = keyFor(active, keys);
+      for await (const chunk of streamProviderReply(active, key, messages)) {
         full += chunk;
         yield chunk;
       }
@@ -109,9 +109,7 @@ export async function* runNarratorTurn(
     throw new NarratorError();
   }
 
-  const reply = full.trim();
-  if (!reply) throw new NarratorError();
-  await addMessage(story.id, "narrator", reply);
+  if (!full.trim()) throw new NarratorError();
 }
 
 function buildChat(

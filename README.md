@@ -13,11 +13,11 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). The sample world loads on its own. With no narrator key, a built-in stand-in tells the story.
 
-When the app is published, it uses the hosted Postgres database and creates its tables on startup if they are not there yet.
+Saved stories and builder edits stay in the browser. The sample world ships with the app. If a real database is connected later, the same storage layer can use it.
 
 ## Narrator keys
 
-Add an OpenAI, xAI, Anthropic, or Google key in the builder under Narrator, or set `OPENAI_API_KEY`, `XAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GOOGLE_API_KEY`. Keys stay on the server.
+Add an OpenAI, xAI, Anthropic, or Google key in the builder under Narrator, or set `OPENAI_API_KEY`, `XAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GOOGLE_API_KEY`. Keys are never shown back to the player.
 
 ## Check
 

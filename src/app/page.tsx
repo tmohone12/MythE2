@@ -1,15 +1,15 @@
+"use client";
+
 import Link from "next/link";
 import { PlayerShell } from "@/components/PlayerShell";
-import { loadWorld } from "@/server/store";
-import { listStories } from "@/server/stories";
+import { useAppData } from "@/components/AppData";
 import { charactersIn, placesIn } from "@/world/resolve";
 import { textValue } from "@/world/lookup";
 
-export default async function HomePage() {
-  const world = await loadWorld();
+export default function HomePage() {
+  const { world, stories } = useAppData();
   const characters = charactersIn(world);
   const places = placesIn(world);
-  const stories = await listStories();
 
   return (
     <PlayerShell>

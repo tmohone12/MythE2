@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useAppData } from "@/components/AppData";
+import { getClientStore } from "@/storage/client";
+import type { StoryMessage, StoryRecord } from "@/storage/types";
 import { formatPlayerAction, parseComposerCommand, type ActionMode } from "@/story/actions";
+import { findMentionedPlace } from "@/story/context";
+import { undoLastTurn, withoutLastNarrator } from "@/story/history";
+import { newId } from "@/world/ids";
 import { StoryText } from "./StoryText";
 
 interface Message {
@@ -18,16 +24,34 @@ const PLACEHOLDERS: Record<ActionMode, string> = {
   story: "What happens next?",
 };
 
+function toView(message: StoryMessage): Message {
+  return {
+    id: message.id,
+    role: message.role,
+    content: message.content,
+    actionMode: message.action_mode,
+  };
+}
+
+function toStored(message: Message): StoryMessage {
+  return {
+    id: message.id,
+    role: message.role,
+    content: message.content,
+    action_mode: message.actionMode ?? null,
+  };
+}
+
 export function PlayScreen({
-  storyId,
-  characterName,
+  story,
   initialMessages,
 }: {
-  storyId: string;
-  characterName: string;
-  initialMessages: Message[];
+  story: StoryRecord;
+  initialMessages: StoryMessage[];
 }) {
-  const [messages, setMessages] = useState(initialMessages);
+  const { world, refreshStories } = useAppData();
+  const [messages, setMessages] = useState<Message[]>(initialMessages.map(toView));
+  const [placeId, setPlaceId] = useState(story.place_id);
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<ActionMode>("do");
   const [composing, setComposing] = useState(false);
@@ -38,6 +62,7 @@ export function PlayScreen({
   const started = useRef(false);
   const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const storyRef = useRef(story);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -46,22 +71,55 @@ export function PlayScreen({
   useEffect(() => {
     if (started.current || initialMessages.length > 0) return;
     started.current = true;
-    void stream(`/api/stories/${storyId}/open`);
-  }, [initialMessages.length, storyId]);
+    void narrate("open", messages, placeId);
+    // Opening runs once for a new story.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialMessages.length, story.id]);
 
   useEffect(() => {
     if (composing) input.current?.focus();
   }, [composing]);
 
-  async function stream(url: string, body?: { text: string; mode: ActionMode }) {
+  async function persist(nextMessages: Message[], nextPlace = placeId) {
+    const store = await getClientStore();
+    const nextStory = {
+      ...storyRef.current,
+      place_id: nextPlace,
+      updated_at: new Date().toISOString(),
+    };
+    storyRef.current = nextStory;
+    await store.saveStory(nextStory);
+    await store.saveMessages(nextStory.id, nextMessages.map(toStored));
+    await refreshStories();
+  }
+
+  async function narrate(
+    kind: "open" | "turn" | "continue" | "retry",
+    history: Message[],
+    nextPlace: string | null,
+    body?: { text: string; mode: ActionMode },
+  ) {
     setBusy(true);
     setError("");
     setLive("");
     try {
-      const response = await fetch(url, {
+      const store = await getClientStore();
+      const narrator = await store.loadNarrator();
+      const response = await fetch("/api/narrate", {
         method: "POST",
-        headers: body ? { "content-type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind,
+          text: body?.text,
+          mode: body?.mode,
+          world,
+          characterId: story.character_id,
+          characterSlug: story.character_slug,
+          placeId: nextPlace,
+          history: history.map(toStored),
+          provider: narrator.provider,
+          keys: narrator.keys,
+        }),
       });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -83,10 +141,12 @@ export function PlayScreen({
       }
       const finished = full.trim();
       if (finished) {
-        setMessages((current) => [
-          ...current,
-          { id: `live-${Date.now()}`, role: "narrator", content: finished },
-        ]);
+        const next = [
+          ...history,
+          { id: newId("msg"), role: "narrator" as const, content: finished, actionMode: null },
+        ];
+        setMessages(next);
+        await persist(next, nextPlace);
       }
       setLive("");
       return true;
@@ -100,13 +160,18 @@ export function PlayScreen({
 
   async function sendTurn(text: string, actionMode: ActionMode) {
     const formatted = formatPlayerAction(actionMode, text);
+    const mentioned = findMentionedPlace(world, formatted);
+    const nextPlace = mentioned?.id ?? placeId;
+    const next = [
+      ...messages,
+      { id: newId("msg"), role: "player" as const, content: formatted, actionMode },
+    ];
     setDraft("");
     setComposing(false);
-    setMessages((current) => [
-      ...current,
-      { id: `player-${Date.now()}`, role: "player", content: formatted, actionMode },
-    ]);
-    await stream(`/api/stories/${storyId}/turn`, { text, mode: actionMode });
+    setMessages(next);
+    setPlaceId(nextPlace);
+    await persist(next, nextPlace);
+    await narrate("turn", next, nextPlace, { text, mode: actionMode });
   }
 
   async function onSubmit(event: React.FormEvent) {
@@ -121,7 +186,7 @@ export function PlayScreen({
     if (command.command === "continue") {
       setDraft("");
       setComposing(false);
-      await stream(`/api/stories/${storyId}/continue`);
+      await narrate("continue", messages, placeId);
       return;
     }
     const text = draft.trim();
@@ -132,38 +197,25 @@ export function PlayScreen({
   async function onContinue() {
     if (busy) return;
     setComposing(false);
-    await stream(`/api/stories/${storyId}/continue`);
+    await narrate("continue", messages, placeId);
   }
 
   async function onRetry() {
     if (busy) return;
     setComposing(false);
-    setMessages((current) => (current.at(-1)?.role === "narrator" ? current.slice(0, -1) : current));
-    await stream(`/api/stories/${storyId}/retry`);
+    const next = withoutLastNarrator(messages.map(toStored)).map(toView);
+    setMessages(next);
+    await persist(next);
+    await narrate("retry", next, placeId);
   }
 
   async function onUndo() {
     if (busy) return;
     setComposing(false);
     setError("");
-    try {
-      const response = await fetch(`/api/stories/${storyId}/undo`, { method: "POST" });
-      const payload = (await response.json()) as { messages?: Message[]; error?: string };
-      if (!response.ok || !payload.messages) {
-        setError(payload.error || "The last turn could not be undone.");
-        return;
-      }
-      setMessages(
-        payload.messages.map((message) => ({
-          id: message.id,
-          role: message.role,
-          content: message.content,
-          actionMode: message.actionMode ?? null,
-        })),
-      );
-    } catch {
-      setError("The last turn could not be undone.");
-    }
+    const next = undoLastTurn(messages.map(toStored)).map(toView);
+    setMessages(next);
+    await persist(next);
   }
 
   const canUndo = messages.length > 1 && !busy;
@@ -183,7 +235,7 @@ export function PlayScreen({
           <span />
           <span />
         </button>
-        <p className="play-title">{characterName}</p>
+        <p className="play-title">{story.character_name}</p>
         <div className="play-tools">
           <button className="text-button" type="button" onClick={() => void onUndo()} disabled={!canUndo}>
             Undo

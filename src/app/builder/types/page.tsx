@@ -1,9 +1,11 @@
+"use client";
+
 import Link from "next/link";
-import { loadWorld } from "@/server/store";
+import { useAppData } from "@/components/AppData";
 import { filesOfType } from "@/world/lookup";
 
-export default async function TypesPage() {
-  const world = await loadWorld();
+export default function TypesPage() {
+  const { world } = useAppData();
   return (
     <main className="page wide">
       <p className="builder-banner">World builder</p>

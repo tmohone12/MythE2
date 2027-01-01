@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import type { ActionState } from "@/server/actions";
+import { useState } from "react";
+import type { FormSaveResult } from "@/components/FileForm";
 import { FIELD_KINDS, type FieldDef, type FileType } from "@/world/types";
 
 type TypeOption = { id: string; name: string };
@@ -29,15 +29,16 @@ function toDraft(fields: FieldDef[]): DraftField[] {
 export function TypeForm({
   type,
   types,
-  action,
+  onSave,
   submitLabel,
 }: {
   type?: FileType;
   types: TypeOption[];
-  action: (state: ActionState, formData: FormData) => Promise<ActionState>;
+  onSave: (formData: FormData) => Promise<FormSaveResult>;
   submitLabel: string;
 }) {
-  const [state, formAction, pending] = useActionState(action, {});
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
   const [fields, setFields] = useState<DraftField[]>(
     type
       ? toDraft(type.fields)
@@ -53,8 +54,17 @@ export function TypeForm({
         ],
   );
 
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    const result = await onSave(new FormData(event.currentTarget));
+    setPending(false);
+    if (result.error) setError(result.error);
+  }
+
   return (
-    <form action={formAction} className="stack">
+    <form onSubmit={(event) => void onSubmit(event)} className="stack">
       {type ? <input type="hidden" name="typeId" value={type.id} /> : null}
       <label>
         Name
@@ -184,7 +194,7 @@ export function TypeForm({
           Add field
         </button>
       </div>
-      {state.error ? <p className="error">{state.error}</p> : null}
+      {error ? <p className="error">{error}</p> : null}
       <div className="actions">
         <button className="button" type="submit" disabled={pending}>
           {pending ? "Saving…" : submitLabel}
