@@ -3,7 +3,7 @@ import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { startHttpMcp, tokensMatch } from "./http";
+import { MAX_MCP_BODY, startHttpMcp, tokensMatch } from "./http";
 import { resolveInsideRoot } from "./paths";
 
 let dir: string;
@@ -72,9 +72,9 @@ describe("MCP HTTP hardening", () => {
         host: `127.0.0.1:${started.port}`,
         authorization: "Bearer good-token",
         "content-type": "application/json",
-        "content-length": "1000001",
+        "content-length": String(MAX_MCP_BODY + 1),
       },
-      body: "x".repeat(1000001),
+      body: "x".repeat(MAX_MCP_BODY + 1),
     });
     expect(huge.status).toBe(413);
   });

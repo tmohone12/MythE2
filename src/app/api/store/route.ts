@@ -6,11 +6,12 @@ import { isSceneConflict } from "@/storage/scene";
 import { catalog, loadCampaign } from "@/storage/story-files";
 import type { NarratorSave } from "@/storage/types";
 import { isWorld } from "@/world/guard";
+import { MAX_WORLD_REQUEST_BYTES } from "@/world/limits";
 import { createSampleWorld } from "@/world/seed";
 
 export const dynamic = "force-dynamic";
 
-const MAX_BODY = 1_000_000;
+const MAX_BODY = MAX_WORLD_REQUEST_BYTES;
 
 function publicNarrator(settings: NarratorSave): NarratorSave {
   return {

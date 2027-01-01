@@ -3,6 +3,7 @@ import { validateSnapshot } from "@/engine/validate";
 import { EngineError } from "@/engine/types";
 import { writeWorldFiles, WorldFilesError, type WorldIO } from "@/storage/world-files";
 import { isWorld } from "@/world/guard";
+import { MAX_WORLD_FILES, MAX_WORLD_TYPES } from "@/world/limits";
 import { getFile, getType } from "@/world/lookup";
 import type { World } from "@/world/types";
 import { personaLeaksOtherPrivate } from "@/world/persona";
@@ -213,7 +214,13 @@ export function validateStoryPackage(input: unknown): ValidationResult {
     issues.push(issue("narratorInstructions", "Narrator instructions are too long.", `Keep gm/instructions.md at or under ${MAX_NARRATOR_INSTRUCTIONS} characters.`));
   }
   if (!isWorld(input.world)) {
-    issues.push(issue("world", "world must be a World record with id, name, summary, types, and files.", "Copy the World shape from the story spec. Do not invent a parallel lore model."));
+    if (isRecord(input.world) && Array.isArray(input.world.types) && input.world.types.length > MAX_WORLD_TYPES) {
+      issues.push(issue("world.types", `A world can have at most ${MAX_WORLD_TYPES} file types.`, `Remove unused types so the world stays at or under ${MAX_WORLD_TYPES} types.`));
+    } else if (isRecord(input.world) && Array.isArray(input.world.files) && input.world.files.length > MAX_WORLD_FILES) {
+      issues.push(issue("world.files", `A world can have at most ${MAX_WORLD_FILES} records.`, `Remove unused files so the world stays at or under ${MAX_WORLD_FILES} records.`));
+    } else {
+      issues.push(issue("world", "world must be a World record with id, name, summary, types, and files.", "Copy the World shape from the story spec. Do not invent a parallel lore model."));
+    }
     return resultOf(issues);
   }
   const world = input.world;

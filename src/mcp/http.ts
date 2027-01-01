@@ -3,9 +3,10 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createAuthoringServer } from "./server";
 import { resolveVaultPath } from "@/authoring/core";
+import { MAX_WORLD_REQUEST_BYTES } from "@/world/limits";
 import { resolveMcpPathRoot } from "./paths";
 
-export const MAX_MCP_BODY = 1_000_000;
+export const MAX_MCP_BODY = MAX_WORLD_REQUEST_BYTES;
 
 export interface HttpMcpOptions {
   host?: string;

@@ -99,6 +99,8 @@ Place `parent` points at another place. Long text is Markdown in the vault and a
 
 Custom types are allowed. A house, guild, or other shared definition should be its own file, then referenced.
 
+A world may have at most **500** file types, including the built-in types, and at most **5,000** world files.
+
 ## Religions
 
 Religions are `type-god` files. Characters list the gods they keep. Do not paste a god's explanation onto the character.
@@ -174,6 +176,8 @@ Older packages may omit `artDirection`. The engine then uses `painted-classic`.
 - `hint` — what to change
 
 Invalid writes are rejected. The vault stays as it was. Importing the same valid package twice does not write a second copy.
+
+`world.types` may contain at most 500 types. `world.files` may contain at most 5,000 records.
 
 ## Import and export
 

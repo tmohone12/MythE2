@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { MAX_WORLD_FILES, MAX_WORLD_TYPES } from "@/world/limits";
 import { EXAMPLE_STORY, INVALID_STORY_MISSING_REFERENCE } from "./example";
 import { STORY_JSON_SCHEMA, storySchemaJson } from "./schema";
 import { storyTemplate } from "./template";
@@ -55,5 +56,7 @@ describe("story spec", () => {
     expect(onDisk).toBe(storySchemaJson());
     expect(STORY_JSON_SCHEMA.properties.world.$ref).toBe("#/$defs/World");
     expect(STORY_JSON_SCHEMA.$defs.World.required).toEqual(["id", "name", "summary", "types", "files"]);
+    expect(STORY_JSON_SCHEMA.$defs.World.properties.types.maxItems).toBe(MAX_WORLD_TYPES);
+    expect(STORY_JSON_SCHEMA.$defs.World.properties.files.maxItems).toBe(MAX_WORLD_FILES);
   });
 });

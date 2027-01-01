@@ -1,3 +1,4 @@
+import { MAX_WORLD_FILES, MAX_WORLD_TYPES } from "@/world/limits";
 import { DESIGNATIONS, FIELD_KINDS } from "@/world/types";
 import { FACTION_TYPE_ID, STORY_SPEC_VERSION } from "./types";
 
@@ -95,8 +96,8 @@ export const STORY_JSON_SCHEMA = {
         id: { type: "string", minLength: 1 },
         name: { type: "string", minLength: 1 },
         summary: { type: "string", description: "World lore summary. Also written to world/summary.md." },
-        types: { type: "array", maxItems: 200, items: { $ref: "#/$defs/FileType" } },
-        files: { type: "array", maxItems: 500, items: { $ref: "#/$defs/WorldFile" } },
+        types: { type: "array", maxItems: MAX_WORLD_TYPES, items: { $ref: "#/$defs/FileType" } },
+        files: { type: "array", maxItems: MAX_WORLD_FILES, items: { $ref: "#/$defs/WorldFile" } },
       },
     },
     StoryKnowledge: {
