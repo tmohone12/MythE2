@@ -24,6 +24,16 @@ Run on local Linux storage with `flock` available. The server owns `.mythe2/` in
 
 Add an OpenAI, xAI, OpenAI-compatible, Anthropic, or Google key in the builder under Narrator, or set the matching environment values. For a server, set `NARRATOR_PROVIDER`, the key, and `NARRATOR_MODEL`. OpenAI-compatible services such as OpenRouter and Z.ai also need `NARRATOR_BASE_URL` and `NARRATOR_API_KEY`. Keys are never shown back to the player. With no key, the stand-in tells the story.
 
+## Build a story with an agent or the CLI
+
+Read `docs/STORY_SPEC.md` for the story parameters. Agents can connect through the MCP server. The same authoring core is available as `npm run mythe2`. See `docs/AUTHORING.md`.
+
+```bash
+npm run mythe2 -- --vault .mythe2 init --template example
+npm run mythe2 -- --vault .mythe2 validate
+npm run mcp
+```
+
 ## Check
 
 ```bash

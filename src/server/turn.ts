@@ -8,6 +8,7 @@ import { NarratorError } from "@/story/providers";
 import { fileId, loadCampaign, saveSceneFiles } from "@/storage/story-files";
 import { lastMessageId, SceneConflictError } from "@/storage/scene";
 import { loadWorld, settings, vault, view, type Campaign } from "./vault";
+import { composeNarratorInstructions, readManifest } from "@/authoring/manifest";
 
 function intent(raw: Record<string,unknown>) {
   const {kind, revision, mode} = raw;
@@ -44,7 +45,8 @@ export async function playTurn(
     const current = await loadCampaign(tx, cmd.storyId);
     if (check(current, cmd)) return { replay: view(current!) };
     const world = await loadWorld(tx);
-    const instructions = await tx.read("gm/instructions.md");
+    const rawInstructions = await tx.read("gm/instructions.md");
+    const instructions = composeNarratorInstructions(rawInstructions ?? "", await readManifest(tx));
     if (!instructions?.trim() || instructions.length > 32000) throw new Error("Invalid GM instructions.");
     return { current: current!, world, instructions, narrator: await settings(tx) };
   });
@@ -78,7 +80,7 @@ export async function playTurn(
     const latest = await loadCampaign(tx,cmd.storyId);
     if (check(latest,cmd)) return view(latest!);
     if (!isDeepStrictEqual(latest!.scene, current.scene) || !isDeepStrictEqual(await loadWorld(tx), world) ||
-        await tx.read("gm/instructions.md") !== instructions) throw new SceneConflictError();
+        composeNarratorInstructions(await tx.read("gm/instructions.md") ?? "", await readManifest(tx)) !== instructions) throw new SceneConflictError();
     await saveSceneFiles(tx,world,updated,next,lastMessageId(messages),cmd);
     return view({ ...current, revision:current.revision+1, scene:{story:updated,messages:next} });
   });

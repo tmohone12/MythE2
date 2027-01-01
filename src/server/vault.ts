@@ -8,8 +8,13 @@ import { EMPTY_KEYS, type NarratorSave, type SceneView } from "@/storage/types";
 import { SceneConflictError } from "@/storage/scene";
 import { GM_INSTRUCTIONS } from "@/story/gm-tools";
 import { NARRATOR_PROVIDERS } from "@/story/provider-choice";
-import { createSampleWorld } from "@/world/seed";
+import { createSampleWorld, SAMPLE_WORLD_ID } from "@/world/seed";
 import type { World } from "@/world/types";
+import { authoredInitial } from "@/authoring/core";
+import { defaultManifest, readManifest, readNarratorInstructions, writeManifest } from "@/authoring/manifest";
+import { validateStoryPackage } from "@/authoring/validate";
+import { STORY_SPEC_VERSION } from "@/authoring/types";
+import { storyTemplate } from "@/authoring/template";
 
 export function vault<T>(fn: (tx: VaultTx) => Promise<T>) {
   const root = resolve(process.env.MYTHE2_DATA_DIR?.trim() || ".mythe2");
@@ -30,7 +35,22 @@ export async function loadWorld(tx: VaultTx) {
   return seed;
 }
 
-export async function saveWorld(tx: VaultTx, next: World) {
+async function assertStoryFitsWorld(tx: VaultTx, next: World) {
+  const manifest = await readManifest(tx);
+  if (!manifest) return;
+  const result = validateStoryPackage({
+    specVersion: STORY_SPEC_VERSION,
+    world: next,
+    narratorInstructions: await readNarratorInstructions(tx),
+    story: manifest,
+  });
+  if (!result.ok) {
+    const first = result.issues[0];
+    throw new Error(`This world edit would leave story settings invalid. ${first.path}: ${first.message}`);
+  }
+}
+
+export async function saveWorld(tx: VaultTx, next: World, options?: { repairStory?: boolean }) {
   const current = await loadWorld(tx);
   const changes = next.files.filter(item => JSON.stringify(current.files.find(old => old.id === item.id)) !== JSON.stringify(item));
   const removed = current.files.filter(old => !next.files.some(item => item.id === old.id)).map(item => item.id);
@@ -41,9 +61,28 @@ export async function saveWorld(tx: VaultTx, next: World) {
       restoreScene(next,story.id,story.character_id,story.place_id,current.scene.story.journal ?? [],current.initial);
     } catch { throw new SceneConflictError("This edit would break an existing campaign."); }
   }
+  if (!options?.repairStory) await assertStoryFitsWorld(tx, next);
   writeWorldFiles(tx, next);
   tx.append("world/changes.jsonl", { id: randomUUID(), kind: "world_saved", worldId: next.id, at: new Date().toISOString(),
     name: next.name, summary: next.summary, types: next.types, changes, removed });
+  if (options?.repairStory) {
+    const previous = await tx.read("world/story.json");
+    const repaired = next.id === SAMPLE_WORLD_ID ? storyTemplate("ember").story : defaultManifest(next);
+    writeManifest(tx, repaired);
+    let previousStory: unknown = previous;
+    if (previous) {
+      try { previousStory = JSON.parse(previous) as unknown; } catch { previousStory = previous; }
+    }
+    tx.append("world/changes.jsonl", {
+      id: randomUUID(),
+      kind: "story_saved",
+      worldId: next.id,
+      at: new Date().toISOString(),
+      specVersion: STORY_SPEC_VERSION,
+      previous: previousStory,
+      next: repaired,
+    });
+  }
 }
 
 export async function settings(tx: VaultTx): Promise<NarratorSave> {
@@ -73,8 +112,12 @@ export async function start(tx: VaultTx, id: string, characterId: string) {
   }
   const actor = world.files.find(item => item.id === characterId);
   if (!actor || !world.types.some(type => type.id === actor.typeId && type.designation === "character")) throw new Error("Unknown character.");
+  const manifest = (await readManifest(tx)) ?? null;
+  const start = manifest ?? defaultManifest(world);
+  const authoredPlace = manifest && characterId === start.start.playerCharacterId ? start.start.locationId : null;
+  const place_id = authoredPlace ?? (typeof actor.values.home === "string" ? actor.values.home : null);
   await saveSceneFiles(tx, world, {id,character_id:actor.id,character_name:actor.name,character_slug:actor.slug,
-    place_id:typeof actor.values.home === "string" ? actor.values.home : null,updated_at:new Date().toISOString()}, [], null);
+    place_id,updated_at:new Date().toISOString()}, [], null, undefined, authoredInitial(world, id, characterId, manifest));
 }
 
 export type Campaign = NonNullable<Awaited<ReturnType<typeof loadCampaign>>>;
