@@ -13,6 +13,19 @@ describe("story spec", () => {
     expect(validateStoryPackage(storyTemplate("ember")).ok).toBe(true);
   });
 
+  it("accepts an older package that has no bloodline type or character bloodlines", () => {
+    const older = structuredClone(EXAMPLE_STORY);
+    older.world.types = older.world.types.filter((type) => type.id !== "type-bloodline");
+    const character = older.world.types.find((type) => type.id === "type-character");
+    if (!character) throw new Error("missing character type");
+    character.fields = character.fields.filter((field) => field.key !== "bloodlines" && field.key !== "socialRank");
+    for (const file of older.world.files) {
+      delete file.values.bloodlines;
+      delete file.values.socialRank;
+    }
+    expect(validateStoryPackage(older)).toEqual({ ok: true, issues: [] });
+  });
+
   it("rejects a missing culture reference with a path an agent can fix", () => {
     const result = validateStoryPackage(INVALID_STORY_MISSING_REFERENCE);
     expect(result.ok).toBe(false);

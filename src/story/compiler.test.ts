@@ -445,4 +445,20 @@ describe("scene context compiler", () => {
     expect(recent.omitted).toBeGreaterThanOrEqual(record.snapshot.knowledge.length - base - 8);
     expect(recent.prompt.length).toBeLessThanOrEqual(16000);
   });
+
+  it("puts compact bloodline facts on present characters and keeps the world rule", () => {
+    const record = sample();
+    const result = compileScene(record, SAMPLE_CAMPAIGN_ID, "char-aurion", "dragon");
+    expect(result.layers.stable).toContain("Race determines biology. Bloodline determines inherited potential.");
+    expect(result.layers.player).toContain("Bloodline: Dragonblood.");
+    expect(result.layers.player).toContain("high dragon affinity");
+    expect(result.layers.player).toContain("Social rank: Heir of House Vael");
+    expect(result.layers.npcs).toContain("Bloodline: Dragonblood.");
+    expect(result.layers.npcs).toContain("Social rank: Noble of House Vael");
+    expect(result.layers.definitions).not.toContain("Definition: Dragonblood");
+    expect(result.prompt).not.toContain("bloodline-dragonblood");
+    expect(result.sources).toContain("bloodline-dragonblood");
+    const playerBloodline = result.layers.player.split("Bloodline:").length - 1;
+    expect(playerBloodline).toBe(1);
+  });
 });

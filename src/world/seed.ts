@@ -1,4 +1,4 @@
-import { BUILTIN_TYPES, TYPE_CHARACTER, TYPE_CULTURE, TYPE_FACTION, TYPE_GOD, TYPE_ITEM, TYPE_PLACE, TYPE_RACE } from "./builtins";
+import { BUILTIN_TYPES, TYPE_BLOODLINE, TYPE_CHARACTER, TYPE_CULTURE, TYPE_FACTION, TYPE_GOD, TYPE_ITEM, TYPE_PLACE, TYPE_RACE } from "./builtins";
 import type { FileType, World, WorldFile } from "./types";
 
 export const SAMPLE_WORLD_ID = "sample";
@@ -63,8 +63,8 @@ export function createSampleWorld(): World {
     files: [
       file("race-valyrian", "valyrian", TYPE_RACE, "Valyrian", {
         explanation:
-          "Valyrians are a people shaped by dragonfire and old blood. Many have silver-gold hair and violet eyes, and they treat endurance, memory, and lineage as public virtues. A Valyrian body is still a human body; what sets them apart is the history they inherit and the fire they claim as kin.",
-        summary: "Valyrians are a dragonfire people who treat lineage, memory, and endurance as public virtues.",
+          "Valyrians are a human people. Many have silver-gold hair, violet eyes, and a pale complexion. A Valyrian body is still a human body. Dragon affinity is not a racial trait.",
+        summary: "Valyrians are a human people, many with silver-gold hair and violet eyes.",
       }),
       file("race-stoneborn", "stoneborn", TYPE_RACE, "Stoneborn", {
         explanation:
@@ -75,6 +75,17 @@ export function createSampleWorld(): World {
         explanation:
           "Tidefolk live on the rivers and harbors of the Ember Coast. Dark-haired and sure-footed on wet decks, they measure a person by whether that person keeps a tide-promise.",
         summary: "Tidefolk live on the rivers and harbors and judge a person by whether they keep a tide-promise.",
+      }),
+      file("bloodline-dragonblood", "dragonblood", TYPE_BLOODLINE, "Dragonblood", {
+        explanation:
+          "Dragonblood is an inherited Valyrian lineage. Bearers carry a high dragon affinity: some can sense dragons, endure forge-heat, or bond with a dragon if one accepts them. The gift is potential, not skill. A Dragonblood child does not inherit High Valyrian custom, dragonlore, or the old tongue unless someone teaches them.",
+        summary: "Dragonblood is an inherited Valyrian lineage with high dragon affinity.",
+        inheritedTraits: "High dragon affinity, unusual tolerance for forge-heat, and a pull toward dragonkind.",
+        affinities: "High dragon affinity. Some bearers can bond with dragons.",
+        physicalMarkers: "Silver-gold hair and violet eyes are common among bearers, though not every Dragonblood shows them.",
+        inheritance: "Passes through blood. A child of one Dragonblood parent may inherit it. The gift often dilutes when the line marries outside itself for several generations.",
+        vulnerabilities: "Dragonblood does not grant immunity to fire, steel, or poison. A bearer who never trains the gift remains as vulnerable as anyone else.",
+        knownLines: "House Vael and other High Valyrian houses of Emberhold.",
       }),
       file("culture-high-valyrian", "high-valyrian", TYPE_CULTURE, "High Valyrian", {
         explanation:
@@ -165,6 +176,8 @@ export function createSampleWorld(): World {
         marks: "A small burn-scar on the left wrist",
         race: "race-valyrian",
         culture: "culture-high-valyrian",
+        bloodlines: ["bloodline-dragonblood"],
+        socialRank: "Heir of House Vael",
         gods: ["god-vhael"],
         house: "house-vael",
         faction: "faction-vael",
@@ -194,6 +207,8 @@ export function createSampleWorld(): World {
         marks: "Gold signet of House Vael",
         race: "race-valyrian",
         culture: "culture-high-valyrian",
+        bloodlines: ["bloodline-dragonblood"],
+        socialRank: "Noble of House Vael",
         gods: ["god-vhael"],
         house: "house-vael",
         faction: "faction-vael",
@@ -223,6 +238,7 @@ export function createSampleWorld(): World {
         marks: "Salt-cracked knuckles",
         race: "race-tidefolk",
         culture: "culture-harbor-compact",
+        socialRank: "Harbor pilot",
         gods: ["god-tides"],
         faction: "faction-compact",
         home: "place-harbor",
@@ -251,6 +267,7 @@ export function createSampleWorld(): World {
         marks: "Old rope scars on both hands",
         race: "race-stoneborn",
         culture: "culture-cliff-clans",
+        socialRank: "Cairn-keeper",
         gods: ["god-witness"],
         home: "place-highcairn",
         persona: "Steady, spare with words, and slow to welcome a stranger. He measures people by how they stand in the wind.",

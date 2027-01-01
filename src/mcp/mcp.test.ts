@@ -36,7 +36,10 @@ describe("MCP authoring tools", () => {
     const { server, client } = await connect();
     try {
       const spec = await client.readResource({ uri: "mythe2://story-spec" });
-      expect(spec.contents[0] && "text" in spec.contents[0] ? spec.contents[0].text : "").toMatch(/story package|World/i);
+      const specText = spec.contents[0] && "text" in spec.contents[0] ? spec.contents[0].text : "";
+      expect(specText).toMatch(/story package|World/i);
+      expect(specText).toMatch(/type-bloodline/);
+      expect(specText).toMatch(/physicalMarkers/);
 
       const init = parseTool(await client.callTool({ name: "init_story", arguments: { template: "blank" } }));
       expect(init.isError).toBe(false);

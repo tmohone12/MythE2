@@ -9,10 +9,11 @@ describe("image prompt composition", () => {
     const world = createSampleWorld();
     const aurion = getFile(world, "char-aurion")!;
     const composed = composePortraitPrompt(world, aurion, defaultArtDirection());
-    expect(composed.layers.map((layer) => layer.id)).toEqual(["art", "bio", "race", "appearance", "scene", "avoid"]);
+    expect(composed.layers.map((layer) => layer.id)).toEqual(["art", "bio", "race", "bloodline", "appearance", "scene", "avoid"]);
     expect(composed.prompt.indexOf("Art direction:")).toBeLessThan(composed.prompt.indexOf("Character:"));
     expect(composed.prompt.indexOf("Character:")).toBeLessThan(composed.prompt.indexOf("Ancestry:"));
-    expect(composed.prompt.indexOf("Ancestry:")).toBeLessThan(composed.prompt.indexOf("Appearance:"));
+    expect(composed.prompt.indexOf("Ancestry:")).toBeLessThan(composed.prompt.indexOf("Physical markers:"));
+    expect(composed.prompt.indexOf("Physical markers:")).toBeLessThan(composed.prompt.indexOf("Appearance:"));
     expect(composed.layers[0]?.text).toContain("Painted classic");
     expect(composed.layers[0]?.text).toContain("Classical oil painting");
   });
@@ -20,11 +21,25 @@ describe("image prompt composition", () => {
   it("resolves race from the canonical record instead of copying it onto the character", () => {
     const world = createSampleWorld();
     const aurion = getFile(world, "char-aurion")!;
-    expect(JSON.stringify(aurion.values)).not.toContain("dragonfire");
+    expect(JSON.stringify(aurion.values)).not.toContain("A Valyrian body is still a human body");
     const composed = composePortraitPrompt(world, aurion, defaultArtDirection());
     const race = composed.layers.find((layer) => layer.id === "race");
     expect(race?.text).toContain("Valyrian");
-    expect(race?.text).toContain("dragonfire");
+    expect(race?.text).toContain("silver-gold hair");
+  });
+
+  it("adds only visual bloodline markers and leaves magical lore out of the portrait", () => {
+    const world = createSampleWorld();
+    const aurion = getFile(world, "char-aurion")!;
+    const composed = composePortraitPrompt(world, aurion, defaultArtDirection());
+    const bloodline = composed.layers.find((layer) => layer.id === "bloodline");
+    expect(bloodline?.text).toContain("Silver-gold hair and violet eyes");
+    expect(composed.prompt).not.toContain("high dragon affinity");
+    expect(composed.prompt).not.toContain("Passes through blood");
+    expect(composed.prompt).not.toContain("does not grant immunity");
+    const maera = getFile(world, "char-maera")!;
+    const plain = composePortraitPrompt(world, maera, defaultArtDirection());
+    expect(plain.layers.some((layer) => layer.id === "bloodline")).toBe(false);
   });
 
   it("uses structured appearance fields and falls back when they are missing", () => {

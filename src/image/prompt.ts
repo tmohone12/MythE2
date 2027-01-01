@@ -1,9 +1,10 @@
 import { getFile, getType, textValue } from "@/world/lookup";
 import { appearanceLines, appearanceOf } from "@/world/appearance";
+import { visualBloodlineMarkers } from "@/world/bloodline";
 import type { World, WorldFile } from "@/world/types";
 import { artDirectionText, type ArtDirection } from "./art-direction";
 
-export type PromptLayerId = "art" | "bio" | "race" | "appearance" | "scene" | "avoid";
+export type PromptLayerId = "art" | "bio" | "race" | "bloodline" | "appearance" | "scene" | "avoid";
 
 export interface PromptLayer {
   id: PromptLayerId;
@@ -54,6 +55,10 @@ function raceLayer(world: World, character: WorldFile): string {
   return explanation ? `${race.name}. ${explanation}` : race.name;
 }
 
+function bloodlineLayer(world: World, character: WorldFile): string {
+  return visualBloodlineMarkers(world, character);
+}
+
 function appearanceLayer(character: WorldFile): string {
   return appearanceLines(appearanceOf(character)).join(" ");
 }
@@ -74,6 +79,7 @@ export function composePortraitPrompt(
     { id: "art", label: "Art direction", text: artDirectionText(art) },
     { id: "bio", label: "Character", text: bioLayer(character) },
     { id: "race", label: "Ancestry", text: raceLayer(world, character) },
+    { id: "bloodline", label: "Physical markers", text: bloodlineLayer(world, character) },
     { id: "appearance", label: "Appearance", text: appearanceLayer(character) },
     { id: "scene", label: "Scene", text: sceneLayer(hint) || "Portrait, shoulders and face, looking slightly aside." },
     { id: "avoid", label: "Avoid", text: art.avoid },
@@ -96,8 +102,9 @@ export function composeScenePrompt(
   const people = input.people
     .map((person) => {
       const race = raceLayer(world, person);
+      const markers = bloodlineLayer(world, person);
       const look = appearanceLayer(person);
-      return [person.name, race, look].filter(Boolean).join(" — ");
+      return [person.name, race, markers, look].filter(Boolean).join(" — ");
     })
     .join("\n");
   const layers: PromptLayer[] = ([

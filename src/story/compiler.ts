@@ -3,6 +3,7 @@ import { knownDevelopments } from "@/engine/rumors";
 import { EngineError, type Entity, type KnowledgeRecord } from "@/engine/types";
 import type { EngineRecord } from "@/engine/types";
 import { completeSentences, loreSummary } from "./text";
+import { bloodlineIdsOf, socialRankOf, WORLD_BLOODLINE_RULE } from "@/world/bloodline";
 import { personaLeaksOtherPrivate } from "@/world/persona";
 import type { World, WorldFile } from "@/world/types";
 
@@ -405,6 +406,7 @@ export function compileScene(
   const worldLines = [
     `World: ${completeSentences(snapshot.worldName || "Unnamed world", 160)}`,
     `Premise: ${completeSentences(snapshot.worldSummary || "No premise is recorded.", 700)}`,
+    `World rules: ${WORLD_BLOODLINE_RULE}`,
   ];
 
   const locationSummary = loreSummary(stringField(location, "summary"), stringField(location, "explanation") || location.lore, 280);
@@ -416,9 +418,13 @@ export function compileScene(
     `Present: ${participantEntities.map((item) => item.name).join(", ")}`,
   ].filter(Boolean);
 
+  const shownBloodlineIds = new Set<string>();
   const playerLines = [`Name: ${actor.name}`];
   addLine(playerLines, "Bio", actorBio || "No biography is recorded.", 650);
   addLine(playerLines, "Appearance", actorAppearance || "No appearance is recorded.", 500);
+  addBloodlineLines(playerLines, actor, visibleEntity, shownBloodlineIds);
+  for (const id of shownBloodlineIds) sources.add(id);
+  addLine(playerLines, "Social rank", socialRankOf({ values: actor.fields }), 120);
   addPersonaLines(playerLines, actor, { includeSecrets: true, viewpoint: true, snapshot, campaignId, visibleEntity });
   playerLines.push(`Balance: ${balance}`);
   for (const field of keyNpcFields(actor, typeById, visibleEntity)) {
@@ -434,6 +440,11 @@ export function compileScene(
       const lines = [`## ${other.name}`];
       addLine(lines, "Bio", stringField(other, "bio") || other.lore, 360);
       addLine(lines, "Appearance", stringField(other, "appearance"), 280);
+      addBloodlineLines(lines, other, visibleEntity, shownBloodlineIds);
+      for (const id of bloodlineIdsOf({ values: other.fields })) {
+        if (visibleEntity(id)) sources.add(id);
+      }
+      addLine(lines, "Social rank", socialRankOf({ values: other.fields }), 120);
       addPersonaLines(lines, other, { includeSecrets: true, viewpoint: false, snapshot, campaignId, visibleEntity });
       for (const field of keyNpcFields(other, typeById, visibleEntity)) {
         addLine(lines, field.label, field.text, 180);
@@ -457,6 +468,7 @@ export function compileScene(
   const loreLines: string[] = [];
   for (const item of [...selectedDefinitions, ...selectedRelations]) {
     if (item.entity.id === scene.locationId) continue;
+    if (shownBloodlineIds.has(item.entity.id)) continue;
     loreLines.push(entityLine(item.entity, typeNameOf(item.entity), designationOf(item.entity), typeById, visibleEntity));
     sources.add(item.entity.id);
   }
@@ -558,6 +570,39 @@ function safeField(
   };
   const knowledge = snapshot.knowledge.filter((record) => record.campaignId === campaignId);
   return personaLeaksOtherPrivate(world, file, knowledge) ? "" : value;
+}
+
+function compactBloodline(entity: Entity): string {
+  const parts = [entity.name];
+  const summary = loreSummary(stringField(entity, "summary"), stringField(entity, "explanation") || entity.lore, 180);
+  if (summary && summary !== entity.name) parts.push(summary);
+  const traits = stringField(entity, "inheritedTraits");
+  if (traits) parts.push(`Inherited traits: ${completeSentences(traits, 140)}`);
+  const affinities = stringField(entity, "affinities");
+  if (affinities) parts.push(`Affinities: ${completeSentences(affinities, 140)}`);
+  return parts.join(". ").replace(/\.\./g, ".");
+}
+
+function addBloodlineLines(
+  lines: string[],
+  entity: Entity,
+  visibleEntity: VisibleEntityLookup,
+  shownBloodlineIds: Set<string>,
+): void {
+  const seen = new Set<string>();
+  const texts: string[] = [];
+  for (const id of bloodlineIdsOf({ values: entity.fields })) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const bloodline = visibleEntity(id);
+    if (!bloodline) continue;
+    const compact = compactBloodline(bloodline);
+    if (!compact) continue;
+    texts.push(compact);
+    shownBloodlineIds.add(bloodline.id);
+  }
+  if (texts.length === 0) return;
+  addLine(lines, texts.length === 1 ? "Bloodline" : "Bloodlines", texts.join(" "), 360);
 }
 
 function addPersonaLines(

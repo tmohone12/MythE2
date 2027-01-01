@@ -23,6 +23,8 @@ export default function CharacterPage({ params }: { params: Promise<{ slug: stri
   const look = appearanceOf(file);
   const culture = page.definitions.find((group) => group.fieldKey === "culture")?.files[0];
   const race = page.definitions.find((group) => group.fieldKey === "race")?.files[0];
+  const bloodlines = page.definitions.find((group) => group.fieldKey === "bloodlines")?.files ?? [];
+  const socialRank = typeof file.values.socialRank === "string" ? file.values.socialRank.trim() : "";
   const lookBits = [
     ["Age", look.age],
     ["Build", look.build],
@@ -42,7 +44,7 @@ export default function CharacterPage({ params }: { params: Promise<{ slug: stri
           <PortraitPanel entityId={file.id} title={page.name} />
           <div>
             <h1>{page.name}</h1>
-            <p className="meta">{[race?.name, culture?.name].filter(Boolean).join(" · ")}</p>
+            <p className="meta">{[race?.name, ...bloodlines.map((item) => item.name), culture?.name, socialRank].filter(Boolean).join(" · ")}</p>
             <StartStoryButton characterSlug={file.slug} label={`Play as ${page.name}`} />
 
             <h2>Bio</h2>

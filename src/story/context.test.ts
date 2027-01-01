@@ -15,6 +15,7 @@ describe("world to narrator context", () => {
     expect(context.character.bio).toContain("House Vael");
     expect(context.definitions.some((item) => item.name === "Valyrian")).toBe(true);
     expect(context.definitions.some((item) => item.name === "High Valyrian")).toBe(true);
+    expect(context.definitions.some((item) => item.name === "Dragonblood")).toBe(true);
     expect(packet).toContain("Dragonblooded Valyrian");
     expect(context.definitions.some((item) => item.name === "Vhael the Unbound Flame")).toBe(true);
     expect(context.place?.name).toBe("Emberhold");

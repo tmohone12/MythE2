@@ -20,6 +20,10 @@ describe("sample world", () => {
     const race = page.definitions.find((group) => group.fieldKey === "race");
     expect(race?.files[0]?.name).toBe("Valyrian");
     expect(race?.files[0]?.explanation.length).toBeGreaterThan(20);
+    const bloodline = page.definitions.find((group) => group.fieldKey === "bloodlines");
+    expect(bloodline?.files[0]?.name).toBe("Dragonblood");
+    expect(bloodline?.files[0]?.explanation).toContain("dragon affinity");
+    expect(aurion?.values.socialRank).toBe("Heir of House Vael");
     const gods = page.definitions.find((group) => group.fieldKey === "gods");
     expect(gods?.files[0]?.name).toBe("Vhael the Unbound Flame");
   });
@@ -29,6 +33,8 @@ describe("sample world", () => {
     const aurion = getFileBySlug(world, "aurion")!;
     expect(aurion.values.culture).toBe("culture-high-valyrian");
     expect(JSON.stringify(aurion.values)).not.toContain("Dragonblooded Valyrian");
+    expect(aurion.values.bloodlines).toEqual(["bloodline-dragonblood"]);
+    expect(JSON.stringify(aurion.values)).not.toContain("high dragon affinity");
   });
 });
 

@@ -17,7 +17,7 @@ A story package is one JSON object:
 | `narratorInstructions` | `gm/instructions.md` | narrator text read each turn |
 | `story` | `world/story.json` | `StoryManifest` |
 
-`world` uses the real `World` type: `id`, `name`, `summary`, `types`, and `files`. Characters, places, cultures, races, gods, items, and custom types are `WorldFile` records with stable ids. A character's culture, home, gods, and inventory are references, not copied descriptions.
+`world` uses the real `World` type: `id`, `name`, `summary`, `types`, and `files`. Characters, places, cultures, races, bloodlines, gods, items, and custom types are `WorldFile` records with stable ids. A character's culture, bloodline, home, gods, and inventory are references, not copied descriptions.
 
 `story` holds the parameters that are not already on `World`:
 
@@ -55,25 +55,45 @@ Built-in types:
 | Type id | Designation | Required fields |
 | --- | --- | --- |
 | `type-character` | character | `bio`, `appearance`, `race`, `culture` |
-
-Optional character look fields, used by image prompts when present: `age`, `build`, `face`, `hair`, `eyes`, `skin`, `clothing`, `marks`. Keep `appearance` as the prose summary. Do not copy a race's explanation onto the character.
 | `type-place` | place | `explanation` |
 | `type-race` | definition | `explanation` |
+| `type-bloodline` | definition | `explanation` |
 | `type-culture` | definition | `explanation` |
 | `type-god` | definition | `explanation` |
 | `type-item` | none | `explanation` |
 
+Optional character look fields, used by image prompts when present: `age`, `build`, `face`, `hair`, `eyes`, `skin`, `clothing`, `marks`. Keep `appearance` as the prose summary. Do not copy a race's explanation onto the character.
+
+Optional character lineage fields: `bloodlines` (a list of `type-bloodline` ids) and `socialRank` (plain text). Older stories may omit both. Do not copy a bloodline's explanation onto the character.
+
+Race is biology and physical traits. Bloodline is inherited lineage, magical potential, and hereditary traits. Culture is customs, language, naming, religion, and worldview. A character is the individual: knowledge, skills, social rank, and loyalties. Nationality stays on the existing faction and place links. Do not add separate ethnicity, nationality, or social-class types.
+
+A bloodline file may carry:
+
+- `summary`
+- `inheritedTraits`
+- `affinities` — magical predispositions and affinities
+- `physicalMarkers` — visual traits only; image prompts use this field and nothing else from the bloodline
+- `inheritance` — how the line passes and how it dilutes
+- `vulnerabilities`
+- `knownLines` — known lines and houses, as text
+
 Characters may also carry persona fields: `persona`, `voice`, `motives`, `fears`, `values`, `secrets`, `mood`, `currentGoal`, `disposition`, and `knowledgeBounds`. World files store the defaults. During play, `mood`, `currentGoal`, and `disposition` may change on the campaign through validated `update()`. Secrets are private GM direction: they can guide how that character acts, and they must never be narrated to the player or given to another character. A character's persona text must not mention another character's private belief or secret.
 
-Definitions, places, items, and houses may carry a short `summary`. The narrator prompt uses that summary, or complete sentences from the explanation. It never cuts a sentence in the middle.
+Definitions, places, items, bloodlines, and houses may carry a short `summary`. The narrator prompt uses that summary, or complete sentences from the explanation. It never cuts a sentence in the middle.
+
+When a character is in the scene, the narrator prompt includes that character's bloodline compactly in the character section, without internal ids. The prompt also carries this world rule: Race determines biology. Bloodline determines inherited potential. Culture shapes worldview. Experience determines individual knowledge and ability. Never assume a character knows their ancestors' customs, magic or lore just because of their blood.
 
 Character references:
 
 - `race` → `type-race`
 - `culture` → `type-culture`
+- `bloodlines` → `type-bloodline`
 - `gods` → `type-god`
 - `home` → `type-place`
 - `inventory` → `type-item`
+
+Older packages may omit `type-bloodline` and the character `bloodlines` and `socialRank` fields. They still load and validate. Create the bloodline file before a character points at it.
 
 Place `parent` points at another place. Long text is Markdown in the vault and a string in the package.
 
@@ -137,7 +157,7 @@ A later faction simulation can read `type-faction` files and `factionIds` withou
 
 Presets: `painted-classic` (classical oil painting), `ink-and-gold`, `illuminated-manuscript`, `quiet-realism`, and `custom`. When the preset is `custom`, put the painted direction in `custom`. Extra `custom` text is appended to a named preset.
 
-Image prompts are composed in code, in this order: art direction, character bio, race from the canonical race record, structured appearance, optional scene or framing, then the avoid list. Portraits are painted only when a person asks. They are never generated automatically on a turn.
+Image prompts are composed in code, in this order: art direction, character bio, race from the canonical race record, the bloodline's visual physical markers when present, structured appearance, optional scene or framing, then the avoid list. Portrait prompts take only those visual markers from a bloodline. They leave out affinities, inheritance, vulnerabilities, and other non-visual lore. Portraits are painted only when a person asks. They are never generated automatically on a turn.
 
 Older packages may omit `artDirection`. The engine then uses `painted-classic`.
 
@@ -200,6 +220,8 @@ Exports include secrets. `story.start.knowledge` can hold private beliefs, and n
           { "key": "marks", "label": "Distinguishing marks", "kind": "text" },
           { "key": "race", "label": "Race", "kind": "reference", "targetTypeId": "type-race", "required": true },
           { "key": "culture", "label": "Culture", "kind": "reference", "targetTypeId": "type-culture", "required": true },
+          { "key": "bloodlines", "label": "Bloodlines", "kind": "referenceList", "targetTypeId": "type-bloodline" },
+          { "key": "socialRank", "label": "Social rank", "kind": "text" },
           { "key": "gods", "label": "Gods", "kind": "referenceList", "targetTypeId": "type-god" },
           { "key": "home", "label": "Home", "kind": "reference", "targetTypeId": "type-place" }
         ]
@@ -212,6 +234,23 @@ Exports include secrets. `story.start.knowledge` can hold private beliefs, and n
         "designation": "definition",
         "fields": [
           { "key": "explanation", "label": "Explanation", "kind": "longtext", "role": "explanation", "required": true }
+        ]
+      },
+      {
+        "id": "type-bloodline",
+        "slug": "bloodline",
+        "name": "Bloodline",
+        "builtIn": true,
+        "designation": "definition",
+        "fields": [
+          { "key": "explanation", "label": "Explanation", "kind": "longtext", "role": "explanation", "required": true },
+          { "key": "summary", "label": "Summary", "kind": "longtext" },
+          { "key": "inheritedTraits", "label": "Inherited traits", "kind": "longtext" },
+          { "key": "affinities", "label": "Magical predispositions and affinities", "kind": "longtext" },
+          { "key": "physicalMarkers", "label": "Physical markers", "kind": "longtext" },
+          { "key": "inheritance", "label": "Inheritance rules", "kind": "longtext" },
+          { "key": "vulnerabilities", "label": "Vulnerabilities", "kind": "longtext" },
+          { "key": "knownLines", "label": "Known lines and houses", "kind": "longtext" }
         ]
       },
       {
@@ -407,7 +446,7 @@ A bad package that points Maera at `culture-missing` fails validation. The hint 
 
 1. Read this spec or the MCP resource.
 2. Initialize a template or import a package.
-3. Create referenced definitions and places before characters.
+3. Create referenced definitions, bloodlines, and places before characters.
 4. Validate.
 5. Start a campaign.
 

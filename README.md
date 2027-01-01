@@ -1,6 +1,6 @@
 # MythE2
 
-MythEngine is a tabletop RPG world builder and story player. A world is a set of typed files: characters, races, cultures, gods, places, items, and any custom type you define.
+MythEngine is a tabletop RPG world builder and story player. A world is a set of typed files: characters, races, bloodlines, cultures, gods, places, items, and any custom type you define.
 
 Players read clean story pages and play a story. Builder tools live in a separate workshop. Shared definitions such as High Valyrian live once, and every character who points at them shows the same explanation.
 
@@ -22,7 +22,7 @@ Run on local Linux storage with `flock` available. The server owns `.mythe2/` in
 
 ## Images
 
-Portraits use the story's art direction first, then the character bio, race record, and appearance. Open a character and choose **Paint portrait**. The composed prompt is shown so you can check it, and **Regenerate** paints again. With no image key, the app stores a stand-in portrait.
+Portraits use the story's art direction first, then the character bio, race record, any visual bloodline markers, and appearance. Open a character and choose **Paint portrait**. The composed prompt is shown so you can check it, and **Regenerate** paints again. With no image key, the app stores a stand-in portrait.
 
 Set `IMAGE_PROVIDER`, `IMAGE_MODEL`, and either `IMAGE_API_KEY` or the existing OpenRouter `NARRATOR_API_KEY`. xAI uses `XAI_API_KEY`. The story look lives in the builder under **Story look**.
 
@@ -51,9 +51,9 @@ npm run lint
 ## What is here now
 
 - Typed world files, including reference fields and custom file types
-- Character pages that show race, culture, and gods inline
+- Character pages that show race, bloodline, culture, and gods inline
 - A play screen with Do, Say, and Story turns, plus Continue, Retry, and Undo
-- A card library for the world, characters, places, and saved stories
+- A card library for the world, characters, bloodlines, places, and saved stories
 - Character portraits and optional scene images, painted only when you ask
 - A separate builder for creating and editing files
 - A sample world with Aurion of House Vael
