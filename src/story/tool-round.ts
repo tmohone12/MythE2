@@ -1,6 +1,7 @@
-import { NarratorError, type ChatTurn } from "./providers";
+import { NarratorError, type ChatTurn, type ToolCall } from "./providers";
 
-export type Generate = (messages: ChatTurn[], onDelta?: (chunk: string) => void) => Promise<string>;
+export type GenerateResult = string | { content: string; toolCalls?: ToolCall[] };
+export type Generate = (messages: ChatTurn[], onDelta?: (chunk: string) => void) => Promise<GenerateResult>;
 
 function looksLikeTool(text: string): boolean {
   return text.startsWith("{") || text.startsWith("```") || text.startsWith("[{");
@@ -31,6 +32,22 @@ function proseGate(onText?: (chunk: string) => void) {
   };
 }
 
+function asResult(value: GenerateResult): { content: string; toolCalls: ToolCall[] } {
+  if (typeof value === "string") return { content: value.trim(), toolCalls: [] };
+  return { content: (value.content ?? "").trim(), toolCalls: value.toolCalls ?? [] };
+}
+
+function parseCall(call: ToolCall): unknown {
+  let args: unknown = {};
+  try {
+    args = call.arguments.trim() ? JSON.parse(call.arguments) : {};
+  } catch {
+    throw new NarratorError();
+  }
+  if (!args || typeof args !== "object" || Array.isArray(args)) throw new NarratorError();
+  return { tool: call.name, ...(args as Record<string, unknown>) };
+}
+
 export async function askGM(
   messages: ChatTurn[],
   generate: Generate,
@@ -42,7 +59,32 @@ export async function askGM(
   const maxTools = 3;
   for (let calls = 1; calls <= maxTools + 1; calls++) {
     const gate = proseGate(onText);
-    const content = (await generate(chat, (chunk) => gate.push(chunk))).trim();
+    const result = asResult(await generate(chat, (chunk) => gate.push(chunk)));
+    if (result.toolCalls.length > 0) {
+      if (calls > maxTools) throw new NarratorError();
+      chat.push({
+        role: "assistant",
+        content: result.content,
+        tool_calls: result.toolCalls.map((call) => ({
+          id: call.id,
+          type: "function",
+          function: { name: call.name, arguments: call.arguments },
+        })),
+      });
+      for (const call of result.toolCalls) {
+        const parsed = parseCall(call);
+        const key = JSON.stringify(parsed);
+        if (requests.has(key)) throw new NarratorError("Repeated tool request. No turn saved.");
+        requests.add(key);
+        chat.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify(invoke(parsed)),
+        });
+      }
+      continue;
+    }
+    const content = result.content;
     if (!content || content.startsWith("```") || content.startsWith("[{")) throw new NarratorError();
     if (!content.startsWith("{")) return { content, calls };
     if (calls > maxTools || content.length > 4000) throw new NarratorError();

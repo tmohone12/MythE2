@@ -196,9 +196,11 @@ describe("world file storage", () => {
     expect(aurionEntry.values.bio).toBeUndefined();
     expect(aurionEntry.values.appearance).toBeUndefined();
     expect(aurionEntry.values.race).toBe("race-valyrian");
-    expect(aurionEntry.markdown).toEqual({
+    expect(aurionEntry.markdown).toMatchObject({
       bio: "world/files/char-aurion/bio.md",
       appearance: "world/files/char-aurion/appearance.md",
+      persona: "world/files/char-aurion/persona.md",
+      secrets: "world/files/char-aurion/secrets.md",
     });
 
     const loaded = await readWorldFiles(io);

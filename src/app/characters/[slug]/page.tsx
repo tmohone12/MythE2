@@ -10,6 +10,7 @@ import { StartStoryButton } from "@/components/StartStoryButton";
 import { useAppData } from "@/components/AppData";
 import { appearanceOf } from "@/world/appearance";
 import { getFileBySlug, getType } from "@/world/lookup";
+import { personaLines, personaOf } from "@/world/persona";
 import { characterPage } from "@/world/resolve";
 
 export default function CharacterPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -59,6 +60,15 @@ export default function CharacterPage({ params }: { params: Promise<{ slug: stri
               </div>
             ) : null}
             <p className="prose narration">{look.summary || page.appearance}</p>
+
+            {personaLines(personaOf(file)).length > 0 ? (
+              <>
+                <h2>Persona</h2>
+                {personaLines(personaOf(file)).map((row) => (
+                  <p key={row.label} className="prose narration"><strong>{row.label}.</strong> {row.text}</p>
+                ))}
+              </>
+            ) : null}
 
             <DefinitionBlocks groups={page.definitions} />
             <LinkedBlocks groups={page.links} />

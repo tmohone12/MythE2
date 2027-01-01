@@ -38,6 +38,9 @@ export default function BuilderHomePage() {
         <Link className="button" href="/builder/narrator">
           Narrator
         </Link>
+        <Link className="button" href="/builder/story-settings">
+          Story settings
+        </Link>
         <button className="button" type="button" onClick={() => void onRestore()} disabled={busy}>
           {busy ? "Restoring…" : "Restore sample world"}
         </button>

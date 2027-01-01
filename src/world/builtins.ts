@@ -60,6 +60,16 @@ export const BUILTIN_TYPES: FileType[] = [
         kind: "reference",
         targetTypeId: TYPE_PLACE,
       },
+      { key: "persona", label: "Persona", kind: "longtext" },
+      { key: "voice", label: "Voice and speech", kind: "longtext" },
+      { key: "motives", label: "Motives and long-term goals", kind: "longtext" },
+      { key: "fears", label: "Fears and flaws", kind: "longtext" },
+      { key: "values", label: "Values and lines", kind: "longtext" },
+      { key: "secrets", label: "Secrets", kind: "longtext" },
+      { key: "mood", label: "Mood", kind: "text" },
+      { key: "currentGoal", label: "Current goal", kind: "longtext" },
+      { key: "disposition", label: "Disposition", kind: "longtext" },
+      { key: "knowledgeBounds", label: "Knowledge boundaries", kind: "longtext" },
     ],
   },
   {
@@ -76,6 +86,7 @@ export const BUILTIN_TYPES: FileType[] = [
         role: "explanation",
         required: true,
       },
+      { key: "summary", label: "Summary", kind: "longtext" },
     ],
   },
   {
@@ -92,6 +103,7 @@ export const BUILTIN_TYPES: FileType[] = [
         role: "explanation",
         required: true,
       },
+      { key: "summary", label: "Summary", kind: "longtext" },
     ],
   },
   {
@@ -109,6 +121,7 @@ export const BUILTIN_TYPES: FileType[] = [
         required: true,
       },
       { key: "domain", label: "Domain", kind: "text" },
+      { key: "summary", label: "Summary", kind: "longtext" },
     ],
   },
   {
@@ -131,6 +144,7 @@ export const BUILTIN_TYPES: FileType[] = [
         kind: "reference",
         targetTypeId: TYPE_PLACE,
       },
+      { key: "summary", label: "Summary", kind: "longtext" },
     ],
   },
   {
@@ -147,6 +161,7 @@ export const BUILTIN_TYPES: FileType[] = [
         role: "explanation",
         required: true,
       },
+      { key: "summary", label: "Summary", kind: "longtext" },
     ],
   },
   FACTION_TYPE,

@@ -42,7 +42,7 @@ function mockCompatible(handler: (body: { messages: { role: string; content: str
   vi.stubEnv("NARRATOR_MODEL", "glm-4.7");
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     expect(String(input)).toBe("https://narrator.test/v1/chat/completions");
-    const body = JSON.parse(String(init?.body ?? "{}")) as { messages: { role: string; content: string }[]; stream?: boolean };
+    const body = JSON.parse(String(init?.body ?? "{}")) as { messages: { role: string; content: string }[]; stream?: boolean; tools?: unknown[] };
     expect(body.stream).toBe(true);
     return handler(body);
   });
@@ -72,8 +72,8 @@ it("runs a live compatible turn through the context compiler and streams prose",
 
 it("lets the live narrator take a tool round before narrating", async () => {
   mockCompatible((body) => {
-    const last = body.messages.at(-1)?.content ?? "";
-    if (last.includes("Tool result")) return sse(["Lysara keeps the promise to herself."]);
+    const last = body.messages.at(-1);
+    if (last?.role === "tool" || (last?.content ?? "").includes("Tool result")) return sse(["Lysara keeps the promise to herself."]);
     return sse(['{"tool":"find","query":"Lysara"}']);
   });
   const streamed: string[] = [];
@@ -82,6 +82,25 @@ it("lets the live narrator take a tool round before narrating", async () => {
   expect(streamed.join("")).toBe(result.content);
   expect(streamed.join("")).not.toContain("tool");
   expect(result.entry.receipt?.calls).toBe(2);
+  expect(result.entry.receipt?.tools).toContain("find");
+});
+
+it("uses native tool calls for OpenAI-compatible providers and never streams the tool JSON", async () => {
+  mockCompatible((body) => {
+    expect(Array.isArray((body as { tools?: unknown[] }).tools)).toBe(true);
+    const last = body.messages.at(-1);
+    if (last?.role === "tool") return sse(["Lysara keeps the promise to herself."]);
+    return new Response([
+      'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-1","function":{"name":"find","arguments":"{\\"query\\":\\"Lysara\\"}"}}]},"finish_reason":"tool_calls"}]}',
+      "data: [DONE]",
+      "",
+    ].join("\n"));
+  });
+  const streamed: string[] = [];
+  const result = await runScene({ ...scene, kind: "turn", mode: "say", playerText: "Ask Lysara who is here" }, undefined, (chunk) => streamed.push(chunk));
+  expect(result.content).toBe("Lysara keeps the promise to herself.");
+  expect(streamed.join("")).toBe(result.content);
+  expect(streamed.join("")).not.toContain("tool");
   expect(result.entry.receipt?.tools).toContain("find");
 });
 

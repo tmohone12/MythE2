@@ -112,6 +112,8 @@ describe("world clock", () => {
     expect(askedThere.prompt).toMatch(/harvest|Harbor Compact|Glass Harbor|rumor|stores/i);
 
     const askedBren = compileScene(traveled.record, campaignId, actor, "Ask Bren of Highcairn what he heard");
-    expect(askedBren.prompt).not.toContain(harbor!.flavor);
+    expect(askedBren.layers.beliefs).not.toContain(harbor!.flavor);
+    expect(askedBren.layers.npcs).toContain(harbor!.flavor);
+    expect(askedBren.prompt).not.toContain("Bren of Highcairn believes");
   });
 });

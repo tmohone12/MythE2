@@ -471,6 +471,18 @@
         "genre": {
           "type": "string"
         },
+        "pov": {
+          "type": "string",
+          "description": "Narration point of view, such as second person from the player character."
+        },
+        "tense": {
+          "type": "string",
+          "description": "Narration tense, such as present or past."
+        },
+        "contentStyle": {
+          "type": "string",
+          "description": "How graphic, intimate, or restrained the prose should be."
+        },
         "rules": {
           "$ref": "#/$defs/StoryRules"
         },
@@ -483,7 +495,7 @@
             "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$",
             "description": "Stable vault id. Letters, digits, underscore, dot, and hyphen only."
           },
-          "description": "IDs of world files that represent factions. Reserved type id type-faction. Faction simulation is not implemented yet."
+          "description": "IDs of world files that represent factions. Reserved type id type-faction."
         },
         "artDirection": {
           "$ref": "#/$defs/ArtDirection"

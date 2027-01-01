@@ -1,4 +1,7 @@
 import { configure, loadWorld, saveWorld, settings, start, vault, view } from "@/server/vault";
+import { defaultManifest, readManifest, readNarratorInstructions, writeManifest } from "@/authoring/manifest";
+import { validateStoryPackage } from "@/authoring/validate";
+import { STORY_SPEC_VERSION } from "@/authoring/types";
 import { isSceneConflict } from "@/storage/scene";
 import { catalog, loadCampaign } from "@/storage/story-files";
 import type { NarratorSave } from "@/storage/types";
@@ -48,6 +51,32 @@ export async function POST(request: Request) {
         case "listStories": return Response.json({stories:await catalog(tx)});
         case "loadNarrator": return Response.json({narrator:publicNarrator(await settings(tx))});
         case "saveNarrator": await configure(tx,body.settings); break;
+        case "loadStorySettings": {
+          const world = await loadWorld(tx);
+          return Response.json({ story: (await readManifest(tx)) ?? defaultManifest(world) });
+        }
+        case "saveStorySettings": {
+          const world = await loadWorld(tx);
+          const current = (await readManifest(tx)) ?? defaultManifest(world);
+          const next = {
+            ...current,
+            premise: typeof body.premise === "string" ? body.premise : current.premise,
+            tone: typeof body.tone === "string" ? body.tone : current.tone,
+            genre: typeof body.genre === "string" ? body.genre : current.genre,
+            pov: typeof body.pov === "string" ? body.pov : current.pov ?? "",
+            tense: typeof body.tense === "string" ? body.tense : current.tense ?? "",
+            contentStyle: typeof body.contentStyle === "string" ? body.contentStyle : current.contentStyle ?? "",
+          };
+          const result = validateStoryPackage({
+            specVersion: STORY_SPEC_VERSION,
+            world,
+            narratorInstructions: await readNarratorInstructions(tx),
+            story: next,
+          });
+          if (!result.ok) throw new Error(result.issues[0]?.message ?? "Invalid story settings.");
+          writeManifest(tx, next);
+          return Response.json({ story: next });
+        }
         default: return Response.json({error:"Unknown operation."},{status:400});
       }
       return Response.json({ok:true});

@@ -26,7 +26,7 @@ describe("scene context compiler", () => {
     expect(result.prompt).toContain("Vhael the Unbound Flame");
     expect(result.prompt).toContain("The fire remembers.");
     expect(result.prompt).toContain("Aurion was raised in Emberhold.");
-    expect(result.prompt).toMatch(/scoped beliefs/i);
+    expect(result.prompt).toMatch(/beliefs/i);
     expect(result.prompt).toMatch(/believed true/i);
     expect(result.prompt).toMatch(/world truth/i);
     expect(result.sources).toContain("know-aurion-home");
@@ -67,18 +67,22 @@ describe("scene context compiler", () => {
     );
 
     const aurion = compileScene(record, SAMPLE_CAMPAIGN_ID, "char-aurion", "secret");
-    expect(aurion.prompt).not.toContain("LYSARA_ONLY_SECRET_991");
+    expect(aurion.layers.beliefs).not.toContain("LYSARA_ONLY_SECRET_991");
+    expect(aurion.prompt).toContain("LYSARA_ONLY_SECRET_991");
+    expect(aurion.layers.npcs).toContain("LYSARA_ONLY_SECRET_991");
     expect(aurion.prompt).not.toContain("MAERA_ONLY_SECRET_773");
     expect(aurion.prompt).not.toContain("The tide pays.");
     expect(aurion.prompt).toContain("PUBLIC_RUMOR_554");
-    expect(aurion.sources).not.toContain("know-secret-lysara");
+    expect(aurion.sources).toContain("know-secret-lysara");
+    expect(aurion.layers.npcs).toContain("LYSARA_ONLY_SECRET_991");
     expect(aurion.sources).not.toContain("know-secret-maera");
     expect(aurion.sources).toContain("know-public-rumor");
 
     const bystander = compileScene(record, SAMPLE_CAMPAIGN_ID, "char-aurion", "");
     expect(bystander.prompt).toContain("Aurion was raised in Emberhold.");
-    expect(bystander.prompt).not.toContain("promised to the Harbor Compact");
-    expect(bystander.sources).not.toContain("know-lysara-promise");
+    expect(bystander.layers.beliefs).not.toContain("Harbor Compact");
+    expect(bystander.layers.npcs).toContain("She promised the Emberglass blade to the Harbor Compact");
+    expect(bystander.sources).toContain("know-lysara-promise");
   });
 
   it("includes the holder's own private knowledge only for that holder", () => {
@@ -97,11 +101,11 @@ describe("scene context compiler", () => {
     const result = compileScene(record, SAMPLE_CAMPAIGN_ID, "char-maera", "House Vael motto");
 
     expect(result.prompt).toContain('House Vael\'s motto is "The tide pays."');
-    expect(result.prompt).toMatch(/believed false/i);
+    expect(result.prompt).toMatch(/believed false|wrongly believes/i);
     expect(result.prompt).toContain("The fire remembers.");
     expect(result.prompt).toMatch(/may be false/i);
     expect(result.sources).toContain("know-maera-motto");
-    expect(result.sources).not.toContain("know-lysara-promise");
+    expect(result.layers.beliefs).not.toContain("promised to the Harbor Compact");
   });
 
   it("rejects mismatched actor, campaign and scene inputs", () => {
@@ -152,25 +156,26 @@ describe("scene context compiler", () => {
     const record = sample();
     const result = compileScene(record, SAMPLE_CAMPAIGN_ID, "char-aurion", "House Vael");
 
-    expect(Object.keys(result.layers).sort()).toEqual(["beliefs", "definitions", "scene", "stable"]);
+    expect(Object.keys(result.layers).sort()).toEqual(["beliefs", "definitions", "npcs", "player", "scene", "stable"]);
     for (const value of Object.values(result.layers)) expect(typeof value).toBe("string");
-    expect(result.layers.stable).toMatch(/You are the GM and narrator/);
-    expect(result.layers.stable).toContain("World premise:");
-    expect(result.layers.stable).not.toContain("Active participants");
-    expect(result.layers.scene).toContain("Scene: scene-emberhold");
-    expect(result.layers.scene).toContain("Location: Emberhold");
-    expect(result.layers.scene).toContain("Active participants:");
+    expect(result.layers.stable).toContain("World premise");
+    expect(result.layers.stable).not.toContain("Present:");
+    expect(result.layers.scene).toContain("## Current scene");
+    expect(result.layers.scene).toContain("Place: Emberhold");
+    expect(result.layers.scene).toContain("Present:");
     expect(result.layers.scene).toContain("Lysara Vael");
-    expect(result.layers.scene).toContain("Player character: Aurion");
-    expect(result.layers.scene).not.toContain("World premise:");
-    expect(result.layers.definitions).toContain("Key relations and definitions");
+    expect(result.layers.player).toContain("## Player character");
+    expect(result.layers.player).toContain("Name: Aurion");
+    expect(result.layers.scene).not.toContain("## World premise");
+    expect(result.layers.definitions).toContain("Relevant lore");
     expect(result.layers.definitions).toContain("High Valyrian");
-    expect(result.layers.beliefs).toMatch(/Scoped beliefs/);
+    expect(result.layers.beliefs).toMatch(/beliefs/i);
     expect(result.layers.beliefs).toContain("Aurion was raised in Emberhold.");
-    expect(result.layers.definitions).not.toContain("Scoped beliefs");
-    expect([result.layers.stable, result.layers.scene, result.layers.definitions, result.layers.beliefs]
-      .filter(Boolean)
-      .join("\n\n")).toBe(result.prompt);
+    expect(result.layers.definitions).not.toContain("Aurion's beliefs");
+    expect(result.prompt).toContain(result.layers.stable);
+    expect(result.prompt).toContain(result.layers.beliefs);
+    expect(result.prompt).not.toContain("scene-emberhold");
+    expect(result.prompt).not.toContain("char-aurion");
   });
 
   it("includes declared NPC motivation and relationship fields beside bio and appearance", () => {
@@ -195,10 +200,10 @@ describe("scene context compiler", () => {
     lysara.fields.relationship = "LYSARA_TRUSTS_AURION_WITH_THE_BLADE_104";
 
     const result = compileScene(record, SAMPLE_CAMPAIGN_ID, "char-aurion", "");
-    expect(result.layers.scene).toContain("Bio:");
-    expect(result.layers.scene).toContain("Appearance:");
-    expect(result.layers.scene).toContain("Motivation: LYSARA_MOTIVE_KEEP_HOUSE_VAEL_SOLVENT_103");
-    expect(result.layers.scene).toContain("Relationship: LYSARA_TRUSTS_AURION_WITH_THE_BLADE_104");
+    expect(result.layers.npcs).toContain("Bio:");
+    expect(result.layers.npcs).toContain("Appearance:");
+    expect(result.layers.npcs).toContain("Motivation: LYSARA_MOTIVE_KEEP_HOUSE_VAEL_SOLVENT_103");
+    expect(result.layers.npcs).toContain("Relationship: LYSARA_TRUSTS_AURION_WITH_THE_BLADE_104");
     expect(result.prompt).toContain("LYSARA_MOTIVE_KEEP_HOUSE_VAEL_SOLVENT_103");
     expect(result.prompt).toContain("LYSARA_TRUSTS_AURION_WITH_THE_BLADE_104");
   });
@@ -246,13 +251,13 @@ describe("scene context compiler", () => {
     expect(switched.prompt).toContain("MAERA_HARBOR_MOTIVE_205");
     expect(switched.prompt).toContain("MAERA_HARBOR_BOND_206");
     expect(switched.prompt).not.toContain("LYSARA_EDITED_MOTIVE_203");
-    expect(switched.layers.scene).not.toContain("Lysara Vael");
+    expect(switched.layers.npcs).not.toContain("Lysara Vael");
 
     // Switch the viewpoint: the former player character becomes an NPC present in the scene.
     aurion.fields.motivation = "AURION_MOTIVE_207";
     aurion.fields.relationship = "AURION_BOND_208";
     const viewpoint = compileScene(record, SAMPLE_CAMPAIGN_ID, "char-maera", "");
-    expect(viewpoint.prompt).toContain("Player character: Maera of the Docks");
+    expect(viewpoint.prompt).toContain("Name: Maera of the Docks");
     expect(viewpoint.prompt).toContain("AURION_MOTIVE_207");
     expect(viewpoint.prompt).toContain("AURION_BOND_208");
     expect(viewpoint.layers.scene).toContain("MAERA_HARBOR_MOTIVE_205");
@@ -431,13 +436,13 @@ describe("scene context compiler", () => {
     expect(relevant.prompt).toContain("The dragon prophecy names a silver-haired stranger.");
     expect(relevant.sources).toContain("know-extra-04");
     expect(relevant.omitted).toBeGreaterThan(0);
-    expect(relevant.prompt.length).toBeLessThanOrEqual(6000);
+    expect(relevant.prompt.length).toBeLessThanOrEqual(16000);
     expect(relevant.prompt.length).toBeLessThan(JSON.stringify(record.snapshot.knowledge).length + 4500);
 
     const recent = compileScene(record, SAMPLE_CAMPAIGN_ID, "char-aurion", "");
     expect(recent.prompt).toContain("The newest clue is a green lamp at dusk.");
     expect(recent.prompt).not.toContain("Routine note number 0 about harbor weather.");
     expect(recent.omitted).toBeGreaterThanOrEqual(record.snapshot.knowledge.length - base - 8);
-    expect(recent.prompt.length).toBeLessThanOrEqual(6000);
+    expect(recent.prompt.length).toBeLessThanOrEqual(16000);
   });
 });

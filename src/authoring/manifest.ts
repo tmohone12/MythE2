@@ -40,6 +40,9 @@ export function defaultManifest(world: World): StoryManifest {
     premise: world.summary,
     tone: "",
     genre: "",
+    pov: "second person, from the player character's viewpoint",
+    tense: "present",
+    contentStyle: "Close, grounded, and restrained.",
     rules: emptyRules(),
     factionIds,
     artDirection: defaultArtDirection(),
@@ -57,8 +60,14 @@ export function parseManifest(raw: unknown): StoryManifest {
       },
     ]);
   }
-  const manifest = raw as unknown as StoryManifest;
-  return { ...manifest, artDirection: normalizeArtDirection(manifest.artDirection) };
+  const story = raw as unknown as StoryManifest;
+  return {
+    ...story,
+    pov: typeof story.pov === "string" ? story.pov : "",
+    tense: typeof story.tense === "string" ? story.tense : "",
+    contentStyle: typeof story.contentStyle === "string" ? story.contentStyle : "",
+    artDirection: normalizeArtDirection(story.artDirection),
+  };
 }
 
 export async function readManifest(tx: VaultTx): Promise<StoryManifest | null> {
@@ -93,16 +102,8 @@ export function writeNarratorInstructions(tx: VaultTx, text: string): void {
 export function composeNarratorInstructions(base: string, story: StoryManifest | null): string {
   const parts = [base.trim()];
   if (story) {
-    if (story.premise.trim()) parts.push(`Premise: ${story.premise.trim()}`);
-    if (story.tone.trim()) parts.push(`Tone: ${story.tone.trim()}`);
-    if (story.genre.trim()) parts.push(`Genre: ${story.genre.trim()}`);
     for (const rule of story.rules.principles) {
       if (rule.text.trim()) parts.push(`Always: ${rule.text.trim()}`);
-    }
-    for (const rule of story.rules.situational) {
-      if (rule.when.trim() && rule.instruction.trim()) {
-        parts.push(`When ${rule.when.trim()}: ${rule.instruction.trim()}`);
-      }
     }
   }
   const text = parts.filter(Boolean).join("\n\n");
@@ -111,7 +112,7 @@ export function composeNarratorInstructions(base: string, story: StoryManifest |
       {
         path: "narratorInstructions",
         message: `Combined narrator instructions are ${text.length} characters.`,
-        hint: `Keep gm/instructions.md plus premise, tone, genre, and rules at or under ${MAX_NARRATOR_INSTRUCTIONS} characters.`,
+        hint: `Keep gm/instructions.md plus always-on rules at or under ${MAX_NARRATOR_INSTRUCTIONS} characters.`,
       },
     ]);
   }

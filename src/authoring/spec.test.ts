@@ -19,6 +19,16 @@ describe("story spec", () => {
     expect(result.issues.some((issue) => issue.path.startsWith("world") && /exist|Culture|culture/i.test(issue.message + issue.hint))).toBe(true);
   });
 
+  it("rejects persona text that names another character's private belief", () => {
+    const broken = structuredClone(EXAMPLE_STORY);
+    const maera = broken.world.files.find((file) => file.id === "char-maera");
+    if (!maera) throw new Error("missing Maera");
+    maera.values.knowledgeBounds = "Does not know Ioren's private secret about the lamp.";
+    const result = validateStoryPackage(broken);
+    expect(result.ok).toBe(false);
+    expect(result.issues.some((issue) => issue.path === "world.files[id=char-maera]" && /private/i.test(issue.message))).toBe(true);
+  });
+
   it("rejects a starting scene that omits the player character", () => {
     const broken = structuredClone(EXAMPLE_STORY);
     broken.story.start.participantIds = ["char-ioren"];

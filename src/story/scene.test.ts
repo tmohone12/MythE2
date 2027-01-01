@@ -16,9 +16,8 @@ it("anchors the chapter to the replacement reply without changing the move event
     id: i ? "new-reply" : "first", role: "narrator" as const, content, action_mode: null,
   }));
   await runScene({ ...turn, kind: "continue", replyId: "next", journal: [retry.entry], history }, async chat => {
-    const chapter = chat[0].content.split("Latest chapter")[1].split("Retrieved memories")[0];
-    expect(chapter).toContain("New dock");
-    expect(chapter).not.toContain("Old hall");
+    const dialogue = chat[0].content.split("## Recent dialogue")[1] ?? "";
+    expect(dialogue).toContain("New dock");
     return "The boat drifts in.";
   });
 });
@@ -49,10 +48,11 @@ it("assembles a single GM request with scoped evidence, bounded history and no s
   expect(chats).toHaveLength(1);
   const system = chats[0][0].content;
   expect(system).toContain("Game Master");
-  expect(system).toContain("Story summary");
-  expect(system).toContain("Latest chapter");
-  expect(system).toContain("Situational rules");
-  expect(system).toContain("promised to the Harbor Compact");
+  expect(system).toContain("## Story so far");
+  expect(system).toContain("## Recent dialogue");
+  expect(system).toContain("## This turn");
+  expect(system.split("## Player beliefs")[1] ?? "").not.toContain("promised to the Harbor Compact");
+  expect(system).toContain("She promised the Emberglass blade to the Harbor Compact");
   expect(system).not.toContain("The tide pays.");
   expect(chats[0].at(-1)?.content).toContain("harbor bell");
   expect(answer.entry.receipt?.historyIds.length).toBeLessThan(history.length);

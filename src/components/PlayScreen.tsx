@@ -254,6 +254,7 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
               <p>{receipt.model} · {receipt.version} · {receipt.calls} model calls · {receipt.elapsedMs} ms</p>
               <p>Tools: {receipt.tools.join(", ") || "None"} · {receipt.historyIds.length} recent messages</p>
               <p>Sources: {receipt.sources.join(", ") || "None"} · {receipt.omitted} omitted</p>
+              {receipt.omittedDetails?.length ? <p>Omitted: {receipt.omittedDetails.join(", ")}</p> : null}
               <p>Proposed: {receipt.proposed.map(change => change.kind).join(", ") || "None"}</p>
               <p>Committed: {latest.events.map(event => `${event.kind} (${event.id})`).join(", ") || "No changes"}</p>
               {latest.events.filter(event => event.kind === "record_sim_tick").map(event => {

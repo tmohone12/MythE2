@@ -11,6 +11,7 @@ export function BuilderShell({ children }: { children: React.ReactNode }) {
           { href: "/builder/types", label: "Types" },
           { href: "/builder/story", label: "Story look" },
           { href: "/builder/narrator", label: "Narrator" },
+          { href: "/builder/story-settings", label: "Story" },
           { href: "/", label: "World" },
         ]}
       />

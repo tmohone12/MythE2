@@ -22,5 +22,8 @@ export async function getClientStore() {
     listStories: () => call<{stories:StoryRecord[]}>({op:"listStories"}).then(r=>r.stories),
     loadNarrator: () => call<{narrator:NarratorSave}>({op:"loadNarrator"}).then(r=>r.narrator),
     saveNarrator: (settings:NarratorSave) => call({op:"saveNarrator",settings}),
+    loadStorySettings: () => call<{story: import("@/authoring/types").StoryManifest}>({op:"loadStorySettings"}).then(r=>r.story),
+    saveStorySettings: (story: { premise: string; tone: string; genre: string; pov: string; tense: string; contentStyle: string }) =>
+      call<{story: import("@/authoring/types").StoryManifest}>({op:"saveStorySettings", ...story}).then(r=>r.story),
   };
 }

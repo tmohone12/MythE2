@@ -8,6 +8,8 @@ import { catalog, fileId, loadCampaign, saveSceneFiles } from "@/storage/story-f
 import { SceneConflictError } from "@/storage/scene";
 import { createFile, createType, updateFile, type TypeFieldInput } from "@/world/ops";
 import { getFile, getType } from "@/world/lookup";
+import { ensureAppearanceFields } from "@/world/appearance";
+import { ensurePersonaFields } from "@/world/persona";
 import { newId, uniqueSlug } from "@/world/ids";
 import { normalizeValues, validateFileValues, WorldError } from "@/world/validate";
 import type { Designation, FieldValues, World, WorldFile } from "@/world/types";
@@ -49,7 +51,7 @@ async function requireWorld(tx: VaultTx): Promise<World> {
       },
     ]);
   }
-  return world;
+  return ensurePersonaFields(ensureAppearanceFields(world));
 }
 
 async function currentPackage(tx: VaultTx): Promise<StoryPackage> {
@@ -362,7 +364,7 @@ export async function createRecordType(
 
 export async function updateStoryMeta(
   vaultPath: string,
-  patch: Partial<Pick<StoryManifest, "premise" | "tone" | "genre" | "rules" | "factionIds" | "start">> & {
+  patch: Partial<Pick<StoryManifest, "premise" | "tone" | "genre" | "pov" | "tense" | "contentStyle" | "rules" | "factionIds" | "start">> & {
     name?: string;
     summary?: string;
     narratorInstructions?: string;
@@ -377,6 +379,9 @@ export async function updateStoryMeta(
     if (patch.premise !== undefined) next.story.premise = patch.premise;
     if (patch.tone !== undefined) next.story.tone = patch.tone;
     if (patch.genre !== undefined) next.story.genre = patch.genre;
+    if (patch.pov !== undefined) next.story.pov = patch.pov;
+    if (patch.tense !== undefined) next.story.tense = patch.tense;
+    if (patch.contentStyle !== undefined) next.story.contentStyle = patch.contentStyle;
     if (patch.rules !== undefined) next.story.rules = patch.rules;
     if (patch.factionIds !== undefined) next.story.factionIds = patch.factionIds;
     if (patch.start !== undefined) next.story.start = patch.start;

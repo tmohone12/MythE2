@@ -22,6 +22,7 @@ A story package is one JSON object:
 `story` holds the parameters that are not already on `World`:
 
 - `premise`, `tone`, `genre`
+- `pov`, `tense`, `contentStyle` for narration
 - `rules.principles` and `rules.situational`
 - `factionIds`
 - `artDirection`: overall painted look for portraits and scene images
@@ -61,6 +62,10 @@ Optional character look fields, used by image prompts when present: `age`, `buil
 | `type-culture` | definition | `explanation` |
 | `type-god` | definition | `explanation` |
 | `type-item` | none | `explanation` |
+
+Characters may also carry persona fields: `persona`, `voice`, `motives`, `fears`, `values`, `secrets`, `mood`, `currentGoal`, `disposition`, and `knowledgeBounds`. World files store the defaults. During play, `mood`, `currentGoal`, and `disposition` may change on the campaign through validated `update()`. Secrets are private GM direction: they can guide how that character acts, and they must never be narrated to the player or given to another character. A character's persona text must not mention another character's private belief or secret.
+
+Definitions, places, items, and houses may carry a short `summary`. The narrator prompt uses that summary, or complete sentences from the explanation. It never cuts a sentence in the middle.
 
 Character references:
 
@@ -105,7 +110,7 @@ A private secret uses `visibility: "holder"`. The holder may believe something f
 
 Exact mechanics stay in code: travel, calendar, payment, inventory, dice, and eligibility. Do not encode those as prose rules.
 
-The play runtime appends premise, tone, genre, and these rules to `gm/instructions.md` when it builds the narrator prompt.
+The play runtime puts premise, tone, genre, POV, tense, and content style in the story narration section of the compiled prompt. Always-on principles stay with the GM instructions. Situational rules appear in this turn's section.
 
 ## Factions
 
@@ -347,6 +352,9 @@ Exports include secrets. `story.start.knowledge` can hold private beliefs, and n
     "premise": "Maera comes to the Lantern Archive to witness a Compact oath and finds the clerk hiding a broken lamp.",
     "tone": "Quiet, watchful, and morally close.",
     "genre": "Harbor fantasy",
+    "pov": "second person, from the player character's viewpoint",
+    "tense": "present",
+    "contentStyle": "Close, grounded, and restrained.",
     "rules": {
       "principles": [
         { "id": "rule-promise", "text": "A posted Compact promise is binding even when it is inconvenient." }

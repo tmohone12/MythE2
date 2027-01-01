@@ -10,6 +10,7 @@ import { GM_INSTRUCTIONS } from "@/story/gm-tools";
 import { NARRATOR_PROVIDERS } from "@/story/provider-choice";
 import { createSampleWorld, SAMPLE_WORLD_ID } from "@/world/seed";
 import { ensureAppearanceFields } from "@/world/appearance";
+import { ensurePersonaFields } from "@/world/persona";
 import type { World } from "@/world/types";
 import { authoredInitial } from "@/authoring/core";
 import { defaultManifest, readManifest, readNarratorInstructions, writeManifest } from "@/authoring/manifest";
@@ -26,7 +27,7 @@ export function vault<T>(fn: (tx: VaultTx) => Promise<T>) {
 export async function loadWorld(tx: VaultTx) {
   const world = await readWorldFiles(tx);
   if (world) {
-    const upgraded = ensureAppearanceFields(world);
+    const upgraded = ensurePersonaFields(ensureAppearanceFields(world));
     if (upgraded !== world) writeWorldFiles(tx, upgraded);
     return upgraded;
   }

@@ -68,7 +68,7 @@ it("compacts long scenes, loads only active evidence and ignores altered summary
   await playTurn(cmd(2,"continue"),async()=>"At the gate. " + "b".repeat(6200));
   await writeFile(join(dir,"stories/demo/memory/arcs.md"),"Forged evidence");
   const result = await playTurn(cmd(3,"continue"),async chat=>{
-    expect(chat[0].content).toContain("Arc recap");
+    expect(chat[0].content).toContain("## Story so far");
     expect(chat[0].content).toContain("amber key");
     expect(JSON.stringify(chat)).not.toContain("Forged evidence");
     expect(JSON.stringify(chat)).not.toContain("a".repeat(500));
