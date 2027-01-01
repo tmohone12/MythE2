@@ -22,7 +22,7 @@ Run on local Linux storage with `flock` available. The server owns `.mythe2/` in
 
 ## Narrator keys
 
-Add an OpenAI, xAI, Anthropic, or Google key in the builder under Narrator, or set `OPENAI_API_KEY`, `XAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GOOGLE_API_KEY`. Keys are never shown back to the player.
+Add an OpenAI, xAI, OpenAI-compatible, Anthropic, or Google key in the builder under Narrator, or set the matching environment values. For a server, set `NARRATOR_PROVIDER`, the key, and `NARRATOR_MODEL`. OpenAI-compatible services such as OpenRouter and Z.ai also need `NARRATOR_BASE_URL` and `NARRATOR_API_KEY`. Keys are never shown back to the player. With no key, the stand-in tells the story.
 
 ## Check
 
@@ -46,4 +46,4 @@ npm run lint
 
 Start as Aurion. In **Do**, try `pay 2 marks to Lysara Vael`, `go to The Glass Harbor`, then `wait 1 day`. Payment requires a unique, co-located character and sufficient marks. Travel uses full place names; waiting accepts 1–30 days. Say and Story never trigger mechanics. Retry replaces narration without repeating events. Undo removes the last turn and its effects.
 
-Open **Inspect turn** below the latest reply for balance, day, model, tools, sources and event IDs. A turn is shown only after a complete response and successful file commit. See `docs/GAP_LIST.md` for limitations.
+Open **Inspect turn** below the latest reply for balance, day, model, tools, sources and event IDs. Narration streams onto the play screen as it is written. The turn is saved only after a complete response and successful file commit. See `docs/GAP_LIST.md` for limitations.

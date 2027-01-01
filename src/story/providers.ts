@@ -1,4 +1,4 @@
-import { type LiveProviderId, type NarratorKeys } from "./provider-choice";
+import { type LiveProviderId, type NarratorKeys, type NarratorProviderId, NARRATOR_PROVIDERS } from "./provider-choice";
 
 export {
   keyFor,
@@ -24,46 +24,100 @@ export class NarratorError extends Error {
 export const MODELS: Record<LiveProviderId, string> = {
   openai: "gpt-4o-mini",
   xai: "grok-3-mini",
+  compatible: "",
   anthropic: "claude-sonnet-4-5",
   google: "gemini-2.5-flash",
 };
+
+const DEFAULT_BASE_URLS: Partial<Record<LiveProviderId, string>> = {
+  openai: "https://api.openai.com/v1",
+  xai: "https://api.x.ai/v1",
+};
+
+export interface LiveTarget {
+  provider: LiveProviderId;
+  key: string;
+  model: string;
+  baseUrl: string;
+}
 
 export function envKeys(): NarratorKeys {
   return {
     openai: process.env.OPENAI_API_KEY?.trim() ?? "",
     xai: process.env.XAI_API_KEY?.trim() ?? "",
+    compatible: process.env.NARRATOR_API_KEY?.trim() ?? "",
     anthropic: process.env.ANTHROPIC_API_KEY?.trim() ?? "",
     google: process.env.GOOGLE_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim() || "",
   };
+}
+
+export function envProvider(): NarratorProviderId | null {
+  const value = process.env.NARRATOR_PROVIDER?.trim() ?? "";
+  return NARRATOR_PROVIDERS.includes(value as NarratorProviderId) ? (value as NarratorProviderId) : null;
+}
+
+export function envModel(): string {
+  return process.env.NARRATOR_MODEL?.trim() ?? "";
+}
+
+export function envBaseUrl(): string {
+  return process.env.NARRATOR_BASE_URL?.trim() ?? "";
 }
 
 export function mergeKeys(stored: NarratorKeys, fromEnv: NarratorKeys = envKeys()): NarratorKeys {
   return {
     openai: stored.openai || fromEnv.openai,
     xai: stored.xai || fromEnv.xai,
+    compatible: stored.compatible || fromEnv.compatible,
     anthropic: stored.anthropic || fromEnv.anthropic,
     google: stored.google || fromEnv.google,
   };
+}
+
+export function chosenProvider(stored: string | undefined): NarratorProviderId {
+  return envProvider() ?? (NARRATOR_PROVIDERS.includes(stored as NarratorProviderId) ? (stored as NarratorProviderId) : "auto");
+}
+
+export function liveTarget(provider: LiveProviderId, keys: NarratorKeys): LiveTarget {
+  const key = keys[provider];
+  const model = envModel() || MODELS[provider];
+  const baseUrl = provider === "compatible" ? envBaseUrl() : (DEFAULT_BASE_URLS[provider] ?? "");
+  if (!key) throw new NarratorError("The narrator key is missing. Add a key, then try again.");
+  if (provider === "compatible" && !baseUrl) {
+    throw new NarratorError("Set NARRATOR_BASE_URL for the OpenAI-compatible narrator.");
+  }
+  if (!model) throw new NarratorError("Set NARRATOR_MODEL to the model name the narrator should use.");
+  return { provider, key, model, baseUrl };
+}
+
+export function chatCompletionsUrl(baseUrl: string): string {
+  const trimmed = baseUrl.replace(/\/+$/, "");
+  return trimmed.endsWith("/chat/completions") ? trimmed : `${trimmed}/chat/completions`;
 }
 
 export async function* streamProviderReply(
   provider: LiveProviderId,
   key: string,
   messages: ChatTurn[],
+  target: Partial<LiveTarget> = {},
 ): AsyncGenerator<string> {
-  if (provider === "openai") {
-    yield* streamOpenAiCompatible("https://api.openai.com/v1/chat/completions", key, MODELS.openai, messages);
-    return;
-  }
-  if (provider === "xai") {
-    yield* streamOpenAiCompatible("https://api.x.ai/v1/chat/completions", key, MODELS.xai, messages);
+  const resolved = {
+    provider,
+    key,
+    model: target.model || envModel() || MODELS[provider],
+    baseUrl: target.baseUrl || (provider === "compatible" ? envBaseUrl() : DEFAULT_BASE_URLS[provider] ?? ""),
+  };
+  if (provider === "openai" || provider === "xai" || provider === "compatible") {
+    if (!resolved.baseUrl) throw new NarratorError("Set NARRATOR_BASE_URL for the OpenAI-compatible narrator.");
+    if (!resolved.model) throw new NarratorError("Set NARRATOR_MODEL to the model name the narrator should use.");
+    yield* streamOpenAiCompatible(chatCompletionsUrl(resolved.baseUrl), resolved.key, resolved.model, messages);
     return;
   }
   if (provider === "anthropic") {
-    yield* streamAnthropic(key, messages);
+    yield* streamAnthropic(resolved.key, resolved.model, messages);
     return;
   }
-  yield* streamGoogle(key, messages);
+  yield* streamGoogle(resolved.key, resolved.model, messages);
 }
 
 async function* streamOpenAiCompatible(
@@ -72,56 +126,69 @@ async function* streamOpenAiCompatible(
   model: string,
   messages: ChatTurn[],
 ): AsyncGenerator<string> {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${key}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ model, messages, stream: true }),
-  });
-  if (!response.ok || !response.body) throw new NarratorError();
-  for await (const data of readSse(response.body)) {
-    if (data === "[DONE]") return;
-    const parsed = safeJson(data) as { choices?: { finish_reason?: string; delta?: { content?: string } }[] } | null;
-    if (parsed?.choices?.[0]?.finish_reason && parsed.choices[0].finish_reason !== "stop") throw new NarratorError();
-    const chunk = parsed?.choices?.[0]?.delta?.content;
-    if (chunk) yield chunk;
+  const response = await postJson(url, {
+    authorization: `Bearer ${key}`,
+    "content-type": "application/json",
+  }, { model, messages, stream: true });
+  let sawContent = false;
+  let finished = false;
+  for await (const data of readSse(response.body!)) {
+    if (data === "[DONE]") {
+      finished = true;
+      break;
+    }
+    const parsed = safeJson(data) as {
+      error?: { message?: string };
+      choices?: {
+        finish_reason?: string | null;
+        delta?: { content?: unknown };
+        message?: { content?: unknown };
+      }[];
+    } | null;
+    if (parsed?.error) throw new NarratorError();
+    const choice = parsed?.choices?.[0];
+    const reason = choice?.finish_reason;
+    if (reason && reason !== "stop") throw new NarratorError();
+    const chunk = textFromContent(choice?.delta?.content) || (!sawContent ? textFromContent(choice?.message?.content) : "");
+    if (chunk) {
+      sawContent = true;
+      yield chunk;
+    }
+    if (reason === "stop") finished = true;
   }
-  throw new NarratorError();
+  if (!sawContent || !finished) throw new NarratorError();
 }
 
-async function* streamAnthropic(key: string, messages: ChatTurn[]): AsyncGenerator<string> {
+async function* streamAnthropic(key: string, model: string, messages: ChatTurn[]): AsyncGenerator<string> {
   const system = messages.filter((item) => item.role === "system").map((item) => item.content).join("\n\n");
   const chat = messages
     .filter((item) => item.role !== "system")
     .map((item) => ({ role: item.role === "assistant" ? "assistant" : "user", content: item.content }));
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "x-api-key": key,
-      "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model: MODELS.anthropic,
-      max_tokens: 1200,
-      system,
-      messages: chat,
-      stream: true,
-    }),
+  const response = await postJson("https://api.anthropic.com/v1/messages", {
+    "x-api-key": key,
+    "anthropic-version": "2023-06-01",
+    "content-type": "application/json",
+  }, {
+    model,
+    max_tokens: 1200,
+    system,
+    messages: chat,
+    stream: true,
   });
-  if (!response.ok || !response.body) throw new NarratorError();
-  for await (const data of readSse(response.body)) {
+  let finished = false;
+  for await (const data of readSse(response.body!)) {
     const parsed = safeJson(data) as { type?: string; delta?: { text?: string; stop_reason?: string } } | null;
-    if (parsed?.type === "message_stop") return;
+    if (parsed?.type === "message_stop") {
+      finished = true;
+      break;
+    }
     if (parsed?.type === "error" || parsed?.delta?.stop_reason === "max_tokens") throw new NarratorError();
     if (parsed?.type === "content_block_delta" && parsed.delta?.text) yield parsed.delta.text;
   }
-  throw new NarratorError();
+  if (!finished) throw new NarratorError();
 }
 
-async function* streamGoogle(key: string, messages: ChatTurn[]): AsyncGenerator<string> {
+async function* streamGoogle(key: string, model: string, messages: ChatTurn[]): AsyncGenerator<string> {
   const system = messages.filter((item) => item.role === "system").map((item) => item.content).join("\n\n");
   const contents = messages
     .filter((item) => item.role !== "system")
@@ -129,30 +196,62 @@ async function* streamGoogle(key: string, messages: ChatTurn[]): AsyncGenerator<
       role: item.role === "assistant" ? "model" : "user",
       parts: [{ text: item.content }],
     }));
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${MODELS.google}:streamGenerateContent?alt=sse`,
+  const response = await postJson(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
     {
-      method: "POST",
-      headers: {
-        "x-goog-api-key": key,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents,
-      }),
+      "x-goog-api-key": key,
+      "content-type": "application/json",
+    },
+    {
+      systemInstruction: { parts: [{ text: system }] },
+      contents,
     },
   );
-  if (!response.ok || !response.body) throw new NarratorError();
-  for await (const data of readSse(response.body)) {
+  let finished = false;
+  for await (const data of readSse(response.body!)) {
     const parsed = safeJson(data) as {
       candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[];
     } | null;
     const chunk = parsed?.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
     if (chunk) yield chunk;
-    if (parsed?.candidates?.[0]?.finishReason === "STOP") return;
+    if (parsed?.candidates?.[0]?.finishReason === "STOP") {
+      finished = true;
+      break;
+    }
   }
-  throw new NarratorError();
+  if (!finished) throw new NarratorError();
+}
+
+async function postJson(url: string, headers: Record<string, string>, body: unknown): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(90_000),
+    });
+  } catch {
+    throw new NarratorError("The narrator could not be reached. Try again in a moment.");
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new NarratorError("The narrator key was rejected. Check the key and try again.");
+  }
+  if (response.status === 429) {
+    throw new NarratorError("The narrator is busy. Try again in a moment.");
+  }
+  if (!response.ok || !response.body) throw new NarratorError();
+  return response;
+}
+
+function textFromContent(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (!Array.isArray(value)) return "";
+  return value.map((part) => {
+    if (typeof part === "string") return part;
+    if (part && typeof part === "object" && "text" in part && typeof part.text === "string") return part.text;
+    return "";
+  }).join("");
 }
 
 async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
@@ -170,6 +269,8 @@ async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<string
       if (trimmed.startsWith("data:")) yield trimmed.slice(5).trim();
     }
   }
+  const last = buffer.trim();
+  if (last.startsWith("data:")) yield last.slice(5).trim();
 }
 
 function safeJson(value: string): unknown {

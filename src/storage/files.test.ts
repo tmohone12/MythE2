@@ -11,6 +11,10 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "mythe2-play-"));
   vi.stubEnv("MYTHE2_DATA_DIR", dir);
   for (const key of ["GOOGLE", "GEMINI", "OPENAI", "XAI", "ANTHROPIC"]) vi.stubEnv(`${key}_API_KEY`, "");
+  vi.stubEnv("NARRATOR_API_KEY", "");
+  vi.stubEnv("NARRATOR_BASE_URL", "");
+  vi.stubEnv("NARRATOR_MODEL", "");
+  vi.stubEnv("NARRATOR_PROVIDER", "");
 });
 afterEach(async () => { vi.unstubAllEnvs(); await rm(dir, {recursive:true, force:true}); });
 const request = (body:object) => new Request("http://localhost/api", {method:"POST",body:JSON.stringify(body)});

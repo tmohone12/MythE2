@@ -24,6 +24,7 @@ export interface NarratorSave {
   saved?: {
     openai: boolean;
     xai: boolean;
+    compatible: boolean;
     anthropic: boolean;
     google: boolean;
   };
@@ -39,6 +40,7 @@ export interface SceneView {
 export const EMPTY_KEYS: NarratorKeys = {
   openai: "",
   xai: "",
+  compatible: "",
   anthropic: "",
   google: "",
 };

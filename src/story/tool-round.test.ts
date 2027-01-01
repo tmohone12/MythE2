@@ -18,3 +18,23 @@ it("resolves a name before reading a field, without adding a classifier call", a
   const reply = await askGM([], async () => chat.shift()!, () => []);
   expect(reply).toEqual({content:"Lysara turns.",calls:3});
 });
+it("streams prose as it arrives and holds tool JSON until the round finishes", async () => {
+  const seen: string[] = [];
+  const reply = await askGM([], async (_messages, onDelta) => {
+    onDelta?.("The hall ");
+    onDelta?.("is quiet.");
+    return "The hall is quiet.";
+  }, () => [], (chunk) => seen.push(chunk));
+  expect(reply.content).toBe("The hall is quiet.");
+  expect(seen.join("")).toBe("The hall is quiet.");
+
+  const held: string[] = [];
+  const rounds = ['{"tool":"find","query":"Lysara"}', "Lysara turns."];
+  const tooled = await askGM([], async (_messages, onDelta) => {
+    const next = rounds.shift()!;
+    onDelta?.(next);
+    return next;
+  }, () => [], (chunk) => held.push(chunk));
+  expect(tooled).toEqual({ content: "Lysara turns.", calls: 2 });
+  expect(held.join("")).toBe("Lysara turns.");
+});

@@ -8,8 +8,12 @@ import { NARRATOR_PROVIDERS, resolveProvider, type NarratorProviderId } from "@/
 interface EnvStatus {
   openai: boolean;
   xai: boolean;
+  compatible: boolean;
   anthropic: boolean;
   google: boolean;
+  provider: string;
+  model: string;
+  baseUrl: boolean;
 }
 
 function statusLine(configured: boolean, fromEnv: boolean, label: string): string {
@@ -24,7 +28,9 @@ function asProvider(value: string): NarratorProviderId {
 
 export default function NarratorSettingsPage() {
   const [settings, setSettings] = useState<NarratorSave>({ provider: "auto", keys: { ...EMPTY_KEYS } });
-  const [env, setEnv] = useState<EnvStatus>({ openai: false, xai: false, anthropic: false, google: false });
+  const [env, setEnv] = useState<EnvStatus>({
+    openai: false, xai: false, compatible: false, anthropic: false, google: false, provider: "", model: "", baseUrl: false,
+  });
   const [ready, setReady] = useState(false);
   const [savedNote, setSavedNote] = useState("");
 
@@ -44,16 +50,19 @@ export default function NarratorSettingsPage() {
   const saved = {
     openai: Boolean(settings.keys.openai || settings.saved?.openai),
     xai: Boolean(settings.keys.xai || settings.saved?.xai),
+    compatible: Boolean(settings.keys.compatible || settings.saved?.compatible),
     anthropic: Boolean(settings.keys.anthropic || settings.saved?.anthropic),
     google: Boolean(settings.keys.google || settings.saved?.google),
   };
   const keys = {
     openai: settings.keys.openai || (env.openai ? "env" : ""),
     xai: settings.keys.xai || (env.xai ? "env" : ""),
+    compatible: settings.keys.compatible || (env.compatible ? "env" : ""),
     anthropic: settings.keys.anthropic || (env.anthropic ? "env" : ""),
     google: settings.keys.google || (env.google ? "env" : ""),
   };
-  const usingStandIn = resolveProvider(settings.provider, keys) === "standin";
+  const chosen = asProvider(env.provider || settings.provider);
+  const usingStandIn = resolveProvider(chosen, keys) === "standin";
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -65,6 +74,7 @@ export default function NarratorSettingsPage() {
       keys: {
         openai: formData.get("clearOpenai") === "on" ? "" : String(formData.get("openaiKey") ?? "").trim() || current.keys.openai,
         xai: formData.get("clearXai") === "on" ? "" : String(formData.get("xaiKey") ?? "").trim() || current.keys.xai,
+        compatible: formData.get("clearCompatible") === "on" ? "" : String(formData.get("compatibleKey") ?? "").trim() || current.keys.compatible,
         anthropic:
           formData.get("clearAnthropic") === "on" ? "" : String(formData.get("anthropicKey") ?? "").trim() || current.keys.anthropic,
         google: formData.get("clearGoogle") === "on" ? "" : String(formData.get("googleKey") ?? "").trim() || current.keys.google,
@@ -91,9 +101,12 @@ export default function NarratorSettingsPage() {
       <p className="lede">
         The narrator tells the story. Players never see keys, model names, or technical details.
       </p>
+      {env.provider ? (
+        <p className="note">The server is using narrator provider {env.provider}{env.model ? ` with model ${env.model}` : ""}.</p>
+      ) : null}
       {usingStandIn ? (
         <p className="note">
-          No narrator key is set, so the game uses a built-in stand-in. You can play now. To use OpenAI or Grok, add a key below, or add it in the app secrets. Anthropic and Google keys work too.
+          No narrator key is set, so the game uses a built-in stand-in. You can play now. To use OpenAI, Grok, or an OpenAI-compatible service such as OpenRouter or Z.ai, add a key below or set it on the server.
         </p>
       ) : (
         <p className="ok">A narrator key is ready. New story turns will use it.</p>
@@ -107,6 +120,7 @@ export default function NarratorSettingsPage() {
             <option value="standin">Built-in stand-in</option>
             <option value="openai">OpenAI</option>
             <option value="xai">xAI (Grok)</option>
+            <option value="compatible">OpenAI-compatible</option>
             <option value="anthropic">Anthropic</option>
             <option value="google">Google</option>
           </select>
@@ -131,6 +145,20 @@ export default function NarratorSettingsPage() {
         <label className="checks">
           <span>
             <input type="checkbox" name="clearXai" /> Remove saved xAI key
+          </span>
+        </label>
+
+        <label>
+          OpenAI-compatible key
+          <input name="compatibleKey" type="password" autoComplete="off" placeholder="Leave blank to keep the current key" />
+        </label>
+        <p className="note">
+          {statusLine(saved.compatible || env.compatible, env.compatible && !saved.compatible, "OpenAI-compatible")}
+          {" "}The server also needs NARRATOR_BASE_URL and NARRATOR_MODEL.
+        </p>
+        <label className="checks">
+          <span>
+            <input type="checkbox" name="clearCompatible" /> Remove saved OpenAI-compatible key
           </span>
         </label>
 
