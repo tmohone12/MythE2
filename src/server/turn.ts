@@ -46,12 +46,13 @@ export async function playTurn(
     if (check(current, cmd)) return { replay: view(current!) };
     const world = await loadWorld(tx);
     const rawInstructions = await tx.read("gm/instructions.md");
-    const instructions = composeNarratorInstructions(rawInstructions ?? "", await readManifest(tx));
+    const story = await readManifest(tx);
+    const instructions = composeNarratorInstructions(rawInstructions ?? "", story);
     if (!instructions?.trim() || instructions.length > 32000) throw new Error("Invalid GM instructions.");
-    return { current: current!, world, instructions, narrator: await settings(tx) };
+    return { current: current!, world, instructions, story, narrator: await settings(tx) };
   });
   if (read.replay) return read.replay;
-  const {current,world,instructions,narrator} = read;
+  const {current,world,instructions,story: storyManifest,narrator} = read;
   const { story, messages } = current.scene;
   const journal = story.journal ?? [];
   const latest = journal.at(-1);
@@ -69,7 +70,7 @@ export async function playTurn(
     const replyId = newId("reply");
     // Rebuild from active Markdown, never from externally editable derived summaries.
     const archive = buildArchive(story.id, story.character_id, journal, next);
-    const result = await runScene({kind:cmd.kind, storyId:story.id, replyId, journal, world, instructions, initial:current.initial,
+    const result = await runScene({kind:cmd.kind, storyId:story.id, replyId, journal, world, instructions, story: storyManifest, initial:current.initial,
       archive, history:archive.current, placeId:story.place_id, characterId:story.character_id, characterSlug:story.character_slug,
       playerText:cmd.text, mode:cmd.mode, provider:narrator.provider, keys:narrator.keys}, generate, onText);
     updated.journal = [...(cmd.kind === "retry" ? journal.slice(0,-1) : journal), result.entry];

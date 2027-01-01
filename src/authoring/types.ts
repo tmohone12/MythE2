@@ -43,6 +43,12 @@ export interface StoryManifest {
   premise: string;
   tone: string;
   genre: string;
+  /** Point of view for narration, such as "second person, player character". */
+  pov?: string;
+  /** Narrative tense, such as "present" or "past". */
+  tense?: string;
+  /** How graphic, intimate, or restrained the prose should be. */
+  contentStyle?: string;
   rules: StoryRules;
   /**
    * IDs of world files that represent factions.

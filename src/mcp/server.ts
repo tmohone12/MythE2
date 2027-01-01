@@ -262,7 +262,7 @@ export function createAuthoringServer(vaultPath = resolveVaultPath(), pathRoot =
     "update_story",
     {
       title: "Update story parameters",
-      description: "Update premise, tone, genre, narrator instructions, rules, faction ids, starting scene, or world name and summary. Does not bypass validation.",
+      description: "Update premise, tone, genre, POV, tense, content style, narrator instructions, rules, faction ids, starting scene, or world name and summary. Does not bypass validation.",
       inputSchema: z.object({
         name: z.string().optional(),
         summary: z.string().optional(),
@@ -270,6 +270,9 @@ export function createAuthoringServer(vaultPath = resolveVaultPath(), pathRoot =
         premise: z.string().optional(),
         tone: z.string().optional(),
         genre: z.string().optional(),
+        pov: z.string().optional(),
+        tense: z.string().optional(),
+        contentStyle: z.string().optional(),
         factionIds: z.array(z.string()).optional(),
         rules: z.unknown().optional(),
         start: z.unknown().optional(),

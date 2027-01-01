@@ -9,6 +9,7 @@ import { SceneConflictError } from "@/storage/scene";
 import { GM_INSTRUCTIONS } from "@/story/gm-tools";
 import { NARRATOR_PROVIDERS } from "@/story/provider-choice";
 import { createSampleWorld, SAMPLE_WORLD_ID } from "@/world/seed";
+import { ensurePersonaFields } from "@/world/persona";
 import type { World } from "@/world/types";
 import { authoredInitial } from "@/authoring/core";
 import { defaultManifest, readManifest, readNarratorInstructions, writeManifest } from "@/authoring/manifest";
@@ -24,7 +25,11 @@ export function vault<T>(fn: (tx: VaultTx) => Promise<T>) {
 
 export async function loadWorld(tx: VaultTx) {
   const world = await readWorldFiles(tx);
-  if (world) return world;
+  if (world) {
+    const upgraded = ensurePersonaFields(world);
+    if (upgraded !== world) writeWorldFiles(tx, upgraded);
+    return upgraded;
+  }
   if (await tx.read("world/changes.jsonl") !== null || await tx.read("stories/index.json") !== null) {
     throw new Error("Missing world manifest; refusing to reseed.");
   }

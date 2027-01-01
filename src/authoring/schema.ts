@@ -163,6 +163,9 @@ export const STORY_JSON_SCHEMA = {
         premise: { type: "string" },
         tone: { type: "string" },
         genre: { type: "string" },
+        pov: { type: "string", description: "Narration point of view, such as second person from the player character." },
+        tense: { type: "string", description: "Narration tense, such as present or past." },
+        contentStyle: { type: "string", description: "How graphic, intimate, or restrained the prose should be." },
         rules: { $ref: "#/$defs/StoryRules" },
         factionIds: {
           type: "array",

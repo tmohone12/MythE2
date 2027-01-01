@@ -36,6 +36,9 @@ export function storyTemplate(name: StoryTemplateName): StoryPackage {
         premise: world.summary,
         tone: "Proud, formal, and coastal.",
         genre: "Dragonblood fantasy",
+        pov: "second person, from the player character's viewpoint",
+        tense: "present",
+        contentStyle: "Close, grounded, and restrained. Violence stays consequential, never gleeful.",
       },
     };
   }
@@ -106,6 +109,9 @@ function blankTemplate(): StoryPackage {
       premise: world.summary,
       tone: "",
       genre: "",
+      pov: "second person, from the player character's viewpoint",
+      tense: "present",
+      contentStyle: "Close, grounded, and restrained.",
       rules: { principles: [], situational: [] },
       factionIds: [],
       start: {

@@ -7,16 +7,13 @@ import {
   type SceneState,
 } from "@/engine/types";
 import type { StoryMessage } from "@/storage/types";
+import { completeSentences } from "./text";
 
-export const MAX_RECENT_CHARS = 2000;
-export const MAX_CHAPTER_CHARS = 1200;
-export const MAX_SUMMARY_CHARS = 1200;
-export const MAX_MEMORIES_CHARS = 1200;
+export const MAX_RECENT_CHARS = 6000;
+export const MAX_RECENT_MESSAGES = 8;
+export const MAX_SUMMARY_CHARS = 1600;
+export const MAX_MEMORIES_CHARS = 1600;
 export const MAX_MEMORY_ITEMS = 8;
-
-const CHAPTER_LINE_CHARS = 260;
-const SUMMARY_LINE_CHARS = 220;
-const MEMORY_LINE_CHARS = 240;
 
 const PUBLIC_MECHANIC_KINDS = new Set(["transfer", "advance_calendar", "move"]);
 
@@ -36,6 +33,7 @@ export interface ContinuityContext {
   memories: string;
   sources: string[];
   omitted: number;
+  omittedDetails: string[];
 }
 
 interface Scope {
@@ -76,16 +74,6 @@ function tokensOf(text: string): Set<string> {
 
 function normalizedPhrase(text: string): string {
   return text.trim().toLowerCase().replace(/\s+/g, " ");
-}
-
-function clip(text: string, max: number): string {
-  const clean = text.trim();
-  if (clean.length <= max) return clean;
-  return `${clean.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
-}
-
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
 }
 
 function queryScore(text: string, queryTokens: Set<string>, phrase: string): number {
@@ -156,42 +144,32 @@ function validateScope(record: EngineRecord, campaignId: string, actorId: string
     throw new EngineError("That actor is not an active participant in the scene.");
   }
 
-  return {
-    snapshot,
-    campaign,
-    scene,
-    actor,
-    entityById,
-    typeById,
-    isVisible: sceneIsVisible,
-  };
+  return { snapshot, campaign, scene, actor, entityById, typeById, isVisible: sceneIsVisible };
 }
 
 function copyMessage(message: StoryMessage): StoryMessage {
   return { ...message };
 }
 
-function messageLine(message: StoryMessage, maxChars: number): string {
-  const role = message.role === "player" ? "Player" : "Narrator";
-  return `- ${role} [${message.id}]: ${clip(oneLine(message.content), maxChars)}`;
+function speaker(message: StoryMessage): string {
+  return message.role === "player" ? "Player" : "Narrator";
 }
 
-function selectRecent(messages: StoryMessage[]): { recent: StoryMessage[]; indices: Set<number>; start: number } {
-  if (messages.length === 0) return { recent: [], indices: new Set<number>(), start: 0 };
+function selectRecent(messages: StoryMessage[]): { recent: StoryMessage[]; indices: Set<number> } {
+  if (messages.length === 0) return { recent: [], indices: new Set<number>() };
 
   const indices = new Set<number>();
   let used = 0;
 
   const add = (index: number, force = false): void => {
     if (index < 0 || index >= messages.length || indices.has(index)) return;
+    if (!force && indices.size >= MAX_RECENT_MESSAGES) return;
     const length = messages[index].content.length;
     if (!force && used + length > MAX_RECENT_CHARS) return;
     indices.add(index);
     used += length;
   };
 
-  // The newest turn must stay visible; so must the latest player action even if
-  // an unusual run of long narration messages would otherwise push it out.
   add(messages.length - 1, true);
   let latestAction = -1;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
@@ -202,149 +180,65 @@ function selectRecent(messages: StoryMessage[]): { recent: StoryMessage[]; indic
   }
   if (latestAction >= 0) add(latestAction, true);
 
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    add(index);
-  }
+  for (let index = messages.length - 1; index >= 0; index -= 1) add(index);
 
   const ordered = Array.from(indices).sort((left, right) => left - right);
-  return {
-    recent: ordered.map((index) => copyMessage(messages[index])),
-    indices,
-    start: ordered[0] ?? messages.length,
-  };
+  return { recent: ordered.map((index) => copyMessage(messages[index])), indices };
 }
 
-function selectChapter(
+function latestChapterBoundary(
+  mechanics: PublicMechanic[],
   messages: StoryMessage[],
-  chapterStart: number,
-  boundaryId: string | null,
-): { chapter: string; indices: Set<number> } {
-  if (messages.length === 0 || chapterStart >= messages.length) {
-    return { chapter: "", indices: new Set<number>() };
+  replies: ReadonlyMap<string, string>,
+): number {
+  const messageIndexById = new Map<string, number>();
+  for (let index = 0; index < messages.length; index += 1) {
+    messageIndexById.set(messages[index].id, index);
   }
-
-  const header = boundaryId
-    ? `Current chapter (from last move; begins at narration [${boundaryId}]):`
-    : "Current chapter (extractive recap; no matching last-move narration in history):";
-  const budget = Math.max(160, MAX_CHAPTER_CHARS - header.length - 1);
-  const selected = new Set<number>();
-  const lines = new Map<number, string>();
-  let used = 0;
-
-  const lineFor = (index: number): string => {
-    let line = lines.get(index);
-    if (line === undefined) {
-      line = messageLine(messages[index], CHAPTER_LINE_CHARS);
-      lines.set(index, line);
+  for (let index = mechanics.length - 1; index >= 0; index -= 1) {
+    const mechanic = mechanics[index];
+    if (mechanic.event.kind !== "move") continue;
+    const replyId = replies.get(mechanic.event.turnId) ?? mechanic.event.turnId;
+    const messageIndex = messageIndexById.get(replyId);
+    if (messageIndex !== undefined && messages[messageIndex].role === "narrator") {
+      return messageIndex;
     }
-    return line;
-  };
-
-  const add = (index: number, force = false): void => {
-    if (index < chapterStart || index >= messages.length || selected.has(index)) return;
-    const line = lineFor(index);
-    if (!force && used + line.length + 1 > budget) return;
-    selected.add(index);
-    used += line.length + 1;
-  };
-
-  // Keep the chapter boundary narration and the most recent chapter evidence.
-  add(chapterStart, true);
-  for (let index = messages.length - 1; index >= chapterStart; index -= 1) {
-    add(index);
   }
-
-  const ordered = Array.from(selected).sort((left, right) => left - right);
-  return {
-    chapter: [header, ...ordered.map(lineFor)].join("\n"),
-    indices: selected,
-  };
-}
-
-function selectExcerpts(
-  messages: StoryMessage[],
-  indices: number[],
-  budget: number,
-): { selected: number[]; used: number } {
-  const selected: number[] = [];
-  let used = 0;
-  for (let position = indices.length - 1; position >= 0; position -= 1) {
-    const index = indices[position];
-    const line = messageLine(messages[index], SUMMARY_LINE_CHARS);
-    if (used + line.length + 1 > budget) continue;
-    selected.push(index);
-    used += line.length + 1;
-  }
-  selected.sort((left, right) => left - right);
-  return { selected, used };
+  return 0;
 }
 
 function buildSummary(
   messages: StoryMessage[],
   chapterStart: number,
   recent: Set<number>,
-  boundaryId: string | null,
 ): { summary: string; indices: Set<number> } {
-  if (messages.length === 0) return { summary: "", indices: new Set<number>() };
-
-  const priorIndices: number[] = [];
-  for (let index = 0; index < chapterStart; index += 1) priorIndices.push(index);
-
-  const otherIndices: number[] = [];
-  for (let index = chapterStart; index < messages.length; index += 1) {
-    if (!recent.has(index)) otherIndices.push(index);
+  const older: number[] = [];
+  for (let index = 0; index < messages.length; index += 1) {
+    if (!recent.has(index)) older.push(index);
   }
+  if (older.length === 0) return { summary: "", indices: new Set<number>() };
 
-  if (priorIndices.length === 0 && otherIndices.length === 0) {
-    return { summary: "", indices: new Set<number>() };
+  const lines = ["These notes are recollection, not canon. Authoritative state wins if they disagree."];
+  const indices = new Set<number>();
+  let used = lines[0].length;
+  for (let position = older.length - 1; position >= 0; position -= 1) {
+    const index = older[position];
+    const prefix = index < chapterStart ? "Earlier chapter" : "Earlier in this chapter";
+    const line = `- ${prefix}, ${speaker(messages[index])}: ${completeSentences(messages[index].content, 220)}`;
+    if (used + line.length + 1 > MAX_SUMMARY_CHARS) continue;
+    lines.push(line);
+    indices.add(index);
+    used += line.length + 1;
   }
-
-  const header = "Extractive continuity recap (subordinate to canonical state; no new facts).";
-  const priorLabel = priorIndices.length
-    ? boundaryId
-      ? `Prior chapter recap (before narration [${boundaryId}]):`
-      : "Prior chapter recap:"
-    : "";
-  const otherLabel = otherIndices.length ? "Earlier messages (compacted extractively):" : "";
-
-  const fixed =
-    header.length +
-    (priorLabel ? priorLabel.length + 1 : 0) +
-    (otherLabel ? otherLabel.length + 1 : 0);
-  const available = Math.max(0, MAX_SUMMARY_CHARS - fixed);
-
-  let priorBudget = available;
-  if (priorIndices.length && otherIndices.length) priorBudget = Math.floor(available / 2);
-  const prior = priorIndices.length
-    ? selectExcerpts(messages, priorIndices, priorBudget)
-    : { selected: [], used: 0 };
-  const otherBudget = priorIndices.length && otherIndices.length
-    ? available - prior.used
-    : available;
-  const other = otherIndices.length
-    ? selectExcerpts(messages, otherIndices, otherBudget)
-    : { selected: [], used: 0 };
-
-  const indices = new Set<number>([...prior.selected, ...other.selected]);
   if (indices.size === 0) return { summary: "", indices };
-
-  const lines: string[] = [header];
-  if (prior.selected.length) {
-    lines.push(priorLabel);
-    for (const index of prior.selected) lines.push(messageLine(messages[index], SUMMARY_LINE_CHARS));
-  }
-  if (other.selected.length) {
-    lines.push(otherLabel);
-    for (const index of other.selected) lines.push(messageLine(messages[index], SUMMARY_LINE_CHARS));
-  }
-  return { summary: lines.join("\n"), indices };
+  const body = [lines[0], ...older.filter((index) => indices.has(index)).map((index) => {
+    const prefix = index < chapterStart ? "Earlier chapter" : "Earlier in this chapter";
+    return `- ${prefix}, ${speaker(messages[index])}: ${completeSentences(messages[index].content, 220)}`;
+  })];
+  return { summary: body.join("\n"), indices };
 }
 
-function describePublicMechanic(
-  event: LedgerEvent,
-  campaignId: string,
-  scope: Scope,
-): string | null {
+function describePublicMechanic(event: LedgerEvent, campaignId: string, scope: Scope): string | null {
   if (event.campaignId !== campaignId) return null;
   if (!PUBLIC_MECHANIC_KINDS.has(event.kind)) return null;
   const payload = event.payload;
@@ -352,14 +246,12 @@ function describePublicMechanic(
 
   if (event.kind === "transfer") {
     const { fromId, toId, resource, amount } = payload;
-    if (typeof fromId !== "string" || typeof toId !== "string" || typeof resource !== "string") {
-      return null;
-    }
+    if (typeof fromId !== "string" || typeof toId !== "string" || typeof resource !== "string") return null;
     if (typeof amount !== "number" || !Number.isFinite(amount)) return null;
     const from = scope.entityById.get(fromId);
     const to = scope.entityById.get(toId);
     if (!from || !to || !scope.isVisible(from) || !scope.isVisible(to)) return null;
-    return `Transfer: ${from.name} paid ${amount} ${resource} to ${to.name}.`;
+    return `${from.name} paid ${amount} ${resource} to ${to.name}.`;
   }
 
   if (event.kind === "move") {
@@ -368,13 +260,13 @@ function describePublicMechanic(
     const traveler = scope.entityById.get(entityId);
     const place = scope.entityById.get(locationId);
     if (!traveler || !place || !scope.isVisible(traveler) || !scope.isVisible(place)) return null;
-    return `Move: ${traveler.name} traveled to ${place.name}.`;
+    return `${traveler.name} traveled to ${place.name}.`;
   }
 
   if (event.kind === "advance_calendar") {
     const { days } = payload;
     if (typeof days !== "number" || !Number.isFinite(days)) return null;
-    return `Calendar advanced by ${days} ${days === 1 ? "day" : "days"}.`;
+    return `The calendar advanced by ${days} ${days === 1 ? "day" : "days"}.`;
   }
 
   return null;
@@ -392,33 +284,13 @@ function publicMechanics(record: EngineRecord, campaignId: string, scope: Scope)
   return result;
 }
 
-function latestChapterBoundary(
-  mechanics: PublicMechanic[],
-  messages: StoryMessage[],
-  replies: ReadonlyMap<string, string>,
-): { start: number; boundaryId: string | null } {
-  const messageIndexById = new Map<string, number>();
-  for (let index = 0; index < messages.length; index += 1) {
-    messageIndexById.set(messages[index].id, index);
-  }
-  for (let index = mechanics.length - 1; index >= 0; index -= 1) {
-    const mechanic = mechanics[index];
-    if (mechanic.event.kind !== "move") continue;
-    const replyId = replies.get(mechanic.event.turnId) ?? mechanic.event.turnId;
-    const messageIndex = messageIndexById.get(replyId);
-    if (messageIndex !== undefined && messages[messageIndex].role === "narrator") {
-      return { start: messageIndex, boundaryId: replyId };
-    }
-  }
-  return { start: 0, boundaryId: null };
-}
-
 function buildMemories(
   messages: StoryMessage[],
   mechanics: PublicMechanic[],
   queryTokens: Set<string>,
   phrase: string,
   activeQuery: boolean,
+  excluded: Set<number>,
 ): {
   memories: string;
   messageIndices: Set<number>;
@@ -429,6 +301,7 @@ function buildMemories(
   const eligibleEventIds = new Set<string>();
 
   for (let index = 0; index < messages.length; index += 1) {
+    if (excluded.has(index)) continue;
     const message = messages[index];
     const score = activeQuery ? queryScore(message.content, queryTokens, phrase) : 0;
     if (activeQuery && score <= 0) continue;
@@ -438,17 +311,13 @@ function buildMemories(
       authority: message.role === "narrator" ? 2 : 1,
       recency: index,
       score,
-      line: messageLine(message, MEMORY_LINE_CHARS),
+      line: `- ${speaker(message)}: ${completeSentences(message.content, 240)}`,
       messageIndex: index,
     });
   }
 
   for (const mechanic of mechanics) {
-    // Public mechanics are high-authority continuity evidence even when the
-    // query has no lexical overlap; relevance still ranks matching events first.
-    const score = activeQuery
-      ? queryScore(mechanic.description, queryTokens, phrase)
-      : 0;
+    const score = activeQuery ? queryScore(mechanic.description, queryTokens, phrase) : 0;
     eligibleEventIds.add(mechanic.id);
     candidates.push({
       id: mechanic.id,
@@ -456,7 +325,7 @@ function buildMemories(
       authority: 3,
       recency: mechanic.sequence,
       score,
-      line: `- Event [${mechanic.id}]: ${clip(oneLine(mechanic.description), MEMORY_LINE_CHARS)}`,
+      line: `- Event: ${completeSentences(mechanic.description, 240)}`,
       messageIndex: null,
     });
   }
@@ -473,10 +342,8 @@ function buildMemories(
     return { memories: "", messageIndices: new Set(), eventIds: new Set(), eligibleEventIds };
   }
 
-  const header =
-    "Relevant previous dialogue and public mechanics (extractive; source IDs shown; subordinate to canonical state):";
   const selected: MemoryCandidate[] = [];
-  let used = header.length;
+  let used = 0;
   for (const candidate of candidates) {
     if (selected.length >= MAX_MEMORY_ITEMS) break;
     if (used + candidate.line.length + 1 > MAX_MEMORIES_CHARS) continue;
@@ -496,11 +363,16 @@ function buildMemories(
   }
 
   return {
-    memories: [header, ...selected.map((candidate) => candidate.line)].join("\n"),
+    memories: selected.map((candidate) => candidate.line).join("\n"),
     messageIndices,
     eventIds,
     eligibleEventIds,
   };
+}
+
+export function formatRecentDialogue(messages: StoryMessage[]): string {
+  if (messages.length === 0) return "";
+  return messages.map((message) => `${speaker(message)}: ${message.content}`).join("\n\n");
 }
 
 export function compileContinuity(
@@ -525,42 +397,50 @@ export function compileContinuity(
     : [];
 
   const mechanics = publicMechanics(record, campaignId, scope);
-  const boundary = latestChapterBoundary(mechanics, messages, replies);
-
+  const chapterStart = latestChapterBoundary(mechanics, messages, replies);
   const recentResult = selectRecent(messages);
-  const chapterResult = selectChapter(messages, boundary.start, boundary.boundaryId);
-  const summaryResult = buildSummary(messages, boundary.start, recentResult.indices, boundary.boundaryId);
+  const summaryResult = buildSummary(messages, chapterStart, recentResult.indices);
 
   const rawQuery = typeof query === "string" ? query : "";
   const queryTokens = tokensOf(rawQuery);
   const phrase = normalizedPhrase(rawQuery);
   const activeQuery = queryTokens.size > 0 || phrase.length >= 3;
-  const memoryResult = buildMemories(messages, mechanics, queryTokens, phrase, activeQuery);
+  const excluded = new Set<number>([...recentResult.indices, ...summaryResult.indices]);
+  const memoryResult = buildMemories(messages, mechanics, queryTokens, phrase, activeQuery, excluded);
 
   const deliveredMessages = new Set<number>();
   for (const index of recentResult.indices) deliveredMessages.add(index);
-  for (const index of chapterResult.indices) deliveredMessages.add(index);
   for (const index of summaryResult.indices) deliveredMessages.add(index);
   for (const index of memoryResult.messageIndices) deliveredMessages.add(index);
 
+  const omittedDetails: string[] = [];
   let omitted = 0;
   for (let index = 0; index < messages.length; index += 1) {
-    if (!deliveredMessages.has(index)) omitted += 1;
+    if (!deliveredMessages.has(index)) {
+      omitted += 1;
+      omittedDetails.push(`dialogue:${messages[index].id}`);
+    }
   }
   for (const id of memoryResult.eligibleEventIds) {
-    if (!memoryResult.eventIds.has(id)) omitted += 1;
+    if (!memoryResult.eventIds.has(id)) {
+      omitted += 1;
+      omittedDetails.push(`event:${id}`);
+    }
   }
 
   const sourceIds = new Set<string>();
   for (const index of deliveredMessages) sourceIds.add(messages[index].id);
   for (const id of memoryResult.eventIds) sourceIds.add(id);
 
+  const chapterMessages = messages.filter((_, index) => index >= chapterStart && recentResult.indices.has(index));
+
   return {
     summary: summaryResult.summary,
-    chapter: chapterResult.chapter,
+    chapter: formatRecentDialogue(chapterMessages),
     recent: recentResult.recent,
     memories: memoryResult.memories,
     sources: Array.from(sourceIds).sort(),
     omitted,
+    omittedDetails,
   };
 }

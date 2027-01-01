@@ -9,9 +9,22 @@ export {
   type NarratorProviderId,
 } from "./provider-choice";
 
+export interface ToolCall {
+  id: string;
+  name: string;
+  arguments: string;
+}
+
 export interface ChatTurn {
-  role: "system" | "user" | "assistant";
+  role: "system" | "user" | "assistant" | "tool";
   content: string;
+  tool_call_id?: string;
+  tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[];
+}
+
+export interface ProviderTurn {
+  content: string;
+  toolCalls: ToolCall[];
 }
 
 export class NarratorError extends Error {
@@ -95,6 +108,10 @@ export function chatCompletionsUrl(baseUrl: string): string {
   return trimmed.endsWith("/chat/completions") ? trimmed : `${trimmed}/chat/completions`;
 }
 
+export function supportsNativeTools(provider: LiveProviderId): boolean {
+  return provider === "openai" || provider === "xai" || provider === "compatible";
+}
+
 export async function* streamProviderReply(
   provider: LiveProviderId,
   key: string,
@@ -120,12 +137,43 @@ export async function* streamProviderReply(
   yield* streamGoogle(resolved.key, resolved.model, messages);
 }
 
+export async function collectProviderTurn(
+  provider: LiveProviderId,
+  key: string,
+  messages: ChatTurn[],
+  target: Partial<LiveTarget> = {},
+  tools?: unknown[],
+  onText?: (chunk: string) => void,
+): Promise<ProviderTurn> {
+  const resolved = {
+    provider,
+    key,
+    model: target.model || envModel() || MODELS[provider],
+    baseUrl: target.baseUrl || (provider === "compatible" ? envBaseUrl() : DEFAULT_BASE_URLS[provider] ?? ""),
+  };
+  if (provider === "openai" || provider === "xai" || provider === "compatible") {
+    if (!resolved.baseUrl) throw new NarratorError("Set NARRATOR_BASE_URL for the OpenAI-compatible narrator.");
+    if (!resolved.model) throw new NarratorError("Set NARRATOR_MODEL to the model name the narrator should use.");
+    return collectOpenAiCompatible(chatCompletionsUrl(resolved.baseUrl), resolved.key, resolved.model, messages, tools, onText);
+  }
+  let content = "";
+  const stream = provider === "anthropic"
+    ? streamAnthropic(resolved.key, resolved.model, messages)
+    : streamGoogle(resolved.key, resolved.model, messages);
+  for await (const chunk of stream) {
+    content += chunk;
+    onText?.(chunk);
+  }
+  return { content, toolCalls: [] };
+}
+
 async function* streamOpenAiCompatible(
   url: string,
   key: string,
   model: string,
   messages: ChatTurn[],
 ): AsyncGenerator<string> {
+  const turn = { content: "" };
   const response = await postJson(url, {
     authorization: `Bearer ${key}`,
     "content-type": "application/json",
@@ -148,15 +196,85 @@ async function* streamOpenAiCompatible(
     if (parsed?.error) throw new NarratorError();
     const choice = parsed?.choices?.[0];
     const reason = choice?.finish_reason;
-    if (reason && reason !== "stop") throw new NarratorError();
+    if (reason && reason !== "stop" && reason !== "tool_calls") throw new NarratorError();
     const chunk = textFromContent(choice?.delta?.content) || (!sawContent ? textFromContent(choice?.message?.content) : "");
     if (chunk) {
       sawContent = true;
+      turn.content += chunk;
       yield chunk;
     }
-    if (reason === "stop") finished = true;
+    if (reason === "stop" || reason === "tool_calls") finished = true;
   }
   if (!sawContent || !finished) throw new NarratorError();
+}
+
+async function collectOpenAiCompatible(
+  url: string,
+  key: string,
+  model: string,
+  messages: ChatTurn[],
+  tools: unknown[] | undefined,
+  onText?: (chunk: string) => void,
+): Promise<ProviderTurn> {
+  const body: Record<string, unknown> = { model, messages, stream: true };
+  if (tools?.length) {
+    body.tools = tools;
+    body.tool_choice = "auto";
+  }
+  const response = await postJson(url, {
+    authorization: `Bearer ${key}`,
+    "content-type": "application/json",
+  }, body);
+  let content = "";
+  let finished = false;
+  const calls = new Map<number, { id: string; name: string; arguments: string }>();
+  for await (const data of readSse(response.body!)) {
+    if (data === "[DONE]") {
+      finished = true;
+      break;
+    }
+    const parsed = safeJson(data) as {
+      error?: { message?: string };
+      choices?: {
+        finish_reason?: string | null;
+        delta?: {
+          content?: unknown;
+          tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[];
+        };
+        message?: { content?: unknown; tool_calls?: { id?: string; function?: { name?: string; arguments?: string } }[] };
+      }[];
+    } | null;
+    if (parsed?.error) throw new NarratorError();
+    const choice = parsed?.choices?.[0];
+    const reason = choice?.finish_reason;
+    if (reason && reason !== "stop" && reason !== "tool_calls") throw new NarratorError();
+    const chunk = textFromContent(choice?.delta?.content) || (!content ? textFromContent(choice?.message?.content) : "");
+    if (chunk) {
+      content += chunk;
+      onText?.(chunk);
+    }
+    for (const item of choice?.delta?.tool_calls ?? []) {
+      const index = item.index ?? 0;
+      const current = calls.get(index) ?? { id: item.id ?? `call-${index}`, name: "", arguments: "" };
+      if (item.id) current.id = item.id;
+      if (item.function?.name) current.name += item.function.name;
+      if (item.function?.arguments) current.arguments += item.function.arguments;
+      calls.set(index, current);
+    }
+    if (!calls.size && choice?.message?.tool_calls) {
+      choice.message.tool_calls.forEach((item, index) => {
+        calls.set(index, {
+          id: item.id ?? `call-${index}`,
+          name: item.function?.name ?? "",
+          arguments: item.function?.arguments ?? "",
+        });
+      });
+    }
+    if (reason === "stop" || reason === "tool_calls") finished = true;
+  }
+  const toolCalls = Array.from(calls.values()).filter((item) => item.name);
+  if ((!content && toolCalls.length === 0) || !finished) throw new NarratorError();
+  return { content, toolCalls };
 }
 
 async function* streamAnthropic(key: string, model: string, messages: ChatTurn[]): AsyncGenerator<string> {

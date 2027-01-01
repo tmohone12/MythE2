@@ -3,6 +3,7 @@ import { engineFromWorld } from "@/engine/migrate";
 import { commitRecord, emptyRecord } from "@/engine/record";
 import { EngineError, type CampaignState, type SceneState, type KnowledgeRecord, type EngineRecord, type LedgerEvent, type ProposedChange, type TurnRecord } from "@/engine/types";
 import { validateSnapshot } from "@/engine/validate";
+import { isPersonaStateKey, PERSONA_STATE_LIMITS } from "@/world/persona";
 import type { World } from "@/world/types";
 
 export interface Receipt {
@@ -12,6 +13,7 @@ export interface Receipt {
   elapsedMs: number;
   sources: string[];
   omitted: number;
+  omittedDetails?: string[];
   historyIds: string[];
   tools: string[];
   proposed: ProposedChange[];
@@ -69,6 +71,61 @@ export function stageChanges(before: EngineRecord, id: string, actorId: string, 
   return { entry, record };
 }
 
+export function isPersonaStateChange(change: ProposedChange, presentIds: readonly string[]): boolean {
+  if (change.kind !== "update_entity") return false;
+  if (!presentIds.includes(change.entityId)) return false;
+  if (change.name || typeof change.lore === "string") return false;
+  const fields = change.fields ?? {};
+  const keys = Object.keys(fields);
+  if (keys.length === 0) return false;
+  return keys.every((key) => {
+    if (!isPersonaStateKey(key)) return false;
+    const value = fields[key];
+    return typeof value === "string" && value.trim().length > 0 && value.trim().length <= PERSONA_STATE_LIMITS[key];
+  });
+}
+
+export function appendTurnChanges(before: EngineRecord, entry: JournalEntry, changes: ProposedChange[]) {
+  if (changes.length === 0) return { entry, record: before };
+  const campaignId = before.snapshot.campaigns[0].id;
+  const committed = commitRecord(before, {
+    turnId: entry.turn.id,
+    campaignId,
+    idempotencyKey: entry.turn.idempotencyKey,
+    changes,
+  });
+  // commitRecord refuses a second commit with the same key, so append by replaying onto the current snapshot.
+  if (committed.result.replayed) {
+    const next = structuredClone(before);
+    const createdAt = new Date().toISOString();
+    const events = changes.map((change, index) => ({
+      id: `evt-${entry.turn.id}-persona-${index + 1}`,
+      turnId: entry.turn.id,
+      campaignId,
+      idempotencyKey: entry.turn.idempotencyKey,
+      kind: change.kind,
+      payload: structuredClone(change) as unknown as Record<string, unknown>,
+      createdAt,
+    }));
+    for (const event of events) {
+      next.snapshot = replayEvents(next.snapshot, [event]);
+      next.events.push(event);
+    }
+    const turn = { ...entry.turn, eventIds: [...entry.turn.eventIds, ...events.map((event) => event.id)] };
+    next.turns = next.turns.map((item) => item.id === turn.id ? turn : item);
+    validateSnapshot(next.snapshot);
+    return { entry: { ...entry, turn, events: [...entry.events, ...events] }, record: next };
+  }
+  return {
+    entry: {
+      ...entry,
+      turn: committed.record.turns.at(-1)!,
+      events: [...entry.events, ...committed.record.events.slice(before.events.length)],
+    },
+    record: committed.record,
+  };
+}
+
 // Rebuild only from this playthrough's accepted events. Never rerun a text command on reload.
 export function restoreScene(world: World, storyId: string, actor: string, place: string | null, entries: JournalEntry[], initial?: InitialState) {
   const record = startScene(world, storyId, actor, entries[0]?.origin ?? place, initial);
@@ -85,10 +142,12 @@ export function restoreScene(world: World, storyId: string, actor: string, place
       if (!event.id || seen.has(event.id) || event.id !== turn.eventIds[index] || event.turnId !== turn.id ||
           event.idempotencyKey !== turn.idempotencyKey || event.campaignId !== campaignId || p.kind !== event.kind) throw invalid();
       seen.add(event.id);
+      const personaOk = event.kind === "update_entity" && isPersonaStateChange(p as unknown as ProposedChange, record.snapshot.scenes[0].participantIds);
       if (!(event.kind === "move" && p.entityId === actor ||
             event.kind === "transfer" && p.fromId === actor && p.resource === "marks" && Number.isSafeInteger(p.amount) &&
             p.toId !== actor && record.snapshot.scenes[0].participantIds.includes(String(p.toId)) ||
-            event.kind === "advance_calendar" && Number.isSafeInteger(p.days))) throw invalid();
+            event.kind === "advance_calendar" && Number.isSafeInteger(p.days) ||
+            personaOk)) throw invalid();
       record.snapshot = replayEvents(record.snapshot, [event]);
       record.events.push(event);
     }

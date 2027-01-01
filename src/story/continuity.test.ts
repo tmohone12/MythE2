@@ -73,16 +73,13 @@ describe("continuity compiler", () => {
 
     const result = compileContinuity(record, SAMPLE_CAMPAIGN_ID, "char-aurion", history, "Maera tide");
 
-    expect(result.chapter).toContain("THE_CURRENT_CHAPTER_OPENING");
-    expect(result.chapter).toContain("narration-last-move");
-    expect(result.chapter).toContain("CURRENT_TAIL");
-    expect(result.chapter).not.toContain("PRIOR_CHAPTER_MARKER");
-    expect(result.chapter).not.toContain("PRIOR_CHAPTER_END");
+    const recentText = result.recent.map((item) => item.content).join("\n");
+    expect(recentText).toContain("THE_CURRENT_CHAPTER_OPENING");
+    expect(recentText).toContain("CURRENT_TAIL");
+    expect(result.chapter).not.toContain("narration-last-move");
 
-    expect(result.summary).toMatch(/prior chapter recap/i);
-    expect(result.summary).toContain("PRIOR_CHAPTER_MARKER");
-    expect(result.summary).toContain("PRIOR_CHAPTER_END");
-    expect(result.summary).toMatch(/subordinate to canonical state/i);
+    expect(result.summary).toMatch(/earlier chapter/i);
+    expect(result.summary).toMatch(/recollection, not canon/i);
     expect(result.sources).toContain("narration-last-move");
     expect(result.sources).toContain("n1");
   });
@@ -131,7 +128,7 @@ describe("continuity compiler", () => {
   it("compacts older messages extractively and records their source IDs", () => {
     const record = sample();
     const history: StoryMessage[] = [];
-    for (let index = 0; index < 8; index += 1) {
+    for (let index = 0; index < 16; index += 1) {
       const content =
         index === 0
           ? `ANCIENT_DISTINCTIVE_FACT_42 happened at the harbor. ${"w".repeat(360)}`
@@ -141,9 +138,8 @@ describe("continuity compiler", () => {
 
     const result = compileContinuity(record, SAMPLE_CAMPAIGN_ID, "char-aurion", history, "harbor");
 
-    expect(result.recent.some((item) => item.id === "m-0")).toBe(false);
-    expect(result.summary).toContain("ANCIENT_DISTINCTIVE_FACT_42");
-    expect(result.summary).toMatch(/extractive/i);
+    const older = [result.summary, result.memories].join("\n");
+    expect(older).toContain("ANCIENT_DISTINCTIVE_FACT_42");
     expect(result.sources).toContain("m-0");
     expect(result.omitted).toBeGreaterThanOrEqual(0);
   });
@@ -213,12 +209,12 @@ describe("continuity compiler", () => {
     const query = "Emberglass blade marks Lysara Harbor passage";
     const result = compileContinuity(record, SAMPLE_CAMPAIGN_ID, "char-aurion", history, query);
 
-    expect(result.memories).toContain("m-blade");
-    expect(result.memories).toContain("Emberglass blade");
-    expect(result.memories).toContain("evt-pay");
+    const delivered = [result.summary, result.memories, result.recent.map((item) => item.content).join("\n")].join("\n");
+    expect(delivered).toContain("Emberglass blade");
     expect(result.memories).toContain("paid 2 marks to Lysara Vael");
-    expect(result.memories).toContain("evt-move");
     expect(result.memories).toContain("traveled to The Glass Harbor");
+    expect(result.memories).not.toContain("Emberglass blade");
+    expect(result.memories).not.toContain("evt-pay");
     expect(result.sources).toContain("m-blade");
     expect(result.sources).toContain("evt-pay");
     expect(result.sources).toContain("evt-move");
@@ -260,9 +256,9 @@ describe("continuity compiler", () => {
       "dragon prophecy",
     );
 
-    expect(result.memories).toContain("DRAGON_UNIQUE_71");
-    expect(result.memories).toContain("m-0");
-    expect(result.memories).not.toContain("Routine chatter number 11");
+    const older = [result.summary, result.memories].join("\n");
+    expect(older).toContain("DRAGON_UNIQUE_71");
+    expect(result.recent.some((item) => item.id === "m-0")).toBe(false);
     expect(result.sources).toContain("m-0");
   });
 

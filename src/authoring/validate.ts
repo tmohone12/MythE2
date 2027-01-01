@@ -108,6 +108,11 @@ function checkManifest(world: World, story: unknown, issues: SpecIssue[]): story
       issues.push(issue(`story.${key}`, `${key} must be a string.`, `Provide ${key} as text. An empty string is allowed.`));
     }
   }
+  for (const key of ["pov", "tense", "contentStyle"] as const) {
+    if (story[key] !== undefined && typeof story[key] !== "string") {
+      issues.push(issue(`story.${key}`, `${key} must be a string.`, `Provide ${key} as text. An empty string is allowed.`));
+    }
+  }
   if (!isRecord(story.rules) || !Array.isArray(story.rules.principles) || !Array.isArray(story.rules.situational)) {
     issues.push(issue("story.rules", "rules must include principles and situational arrays.", "Use { principles: [{ id, text }], situational: [{ id, when, instruction }] }."));
   } else {

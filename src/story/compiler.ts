@@ -1,17 +1,37 @@
 import { knowledgeFor } from "@/engine/knowledge";
 import { EngineError, type Entity, type KnowledgeRecord } from "@/engine/types";
 import type { EngineRecord } from "@/engine/types";
+import { completeSentences, loreSummary } from "./text";
 
-export const MAX_PROMPT_CHARS = 6000;
+export const MAX_PROMPT_CHARS = 16000;
 export const MAX_KNOWLEDGE = 8;
 export const MAX_DEFINITIONS = 10;
 export const MAX_RELATIONS = 12;
+
+export const PROMPT_SECTION_ORDER = [
+  "role",
+  "narration",
+  "world",
+  "scene",
+  "player",
+  "npcs",
+  "lore",
+  "beliefs",
+  "story",
+  "dialogue",
+  "memories",
+  "situational",
+] as const;
+
+export type PromptSectionId = (typeof PROMPT_SECTION_ORDER)[number];
 
 export interface CompiledLayers {
   stable: string;
   scene: string;
   definitions: string;
   beliefs: string;
+  player: string;
+  npcs: string;
 }
 
 export interface CompiledScene {
@@ -19,8 +39,11 @@ export interface CompiledScene {
   layers: CompiledLayers;
   sources: string[];
   omitted: number;
+  omittedDetails: string[];
   participants: string[];
   locationId: string;
+  sections: Record<"world" | "scene" | "player" | "npcs" | "lore" | "beliefs", string>;
+  identities: { name: string; id: string }[];
 }
 
 interface RelatedCandidate {
@@ -35,11 +58,6 @@ interface RankedKnowledge {
   score: number;
   recency: number;
   index: number;
-}
-
-interface EvidenceItem {
-  line: string;
-  source: string;
 }
 
 const STOP_WORDS = new Set([
@@ -62,12 +80,6 @@ function tokensOf(text: string): Set<string> {
 
 function normalizedPhrase(text: string): string {
   return text.trim().toLowerCase().replace(/\s+/g, " ");
-}
-
-function clip(text: string, max: number): string {
-  const clean = text.trim();
-  if (clean.length <= max) return clean;
-  return `${clean.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
 }
 
 function escapeRegex(value: string): string {
@@ -108,8 +120,6 @@ function fieldValueText(
   const raw = entity.fields[field.key];
   if (raw == null || raw === "" || (Array.isArray(raw) && raw.length === 0)) return "";
   if (field.kind === "reference" && typeof raw === "string") {
-    // Only resolve visible records. Never fall back to a raw id, which would
-    // leak cross-layer identifiers through nested reference fields.
     return visibleEntity(raw)?.name.trim() ?? "";
   }
   if (field.kind === "referenceList" && Array.isArray(raw)) {
@@ -120,6 +130,11 @@ function fieldValueText(
   }
   if (Array.isArray(raw)) return raw.join(", ");
   return String(raw);
+}
+
+function addLine(lines: string[], label: string, text: string, max = 420): void {
+  const value = completeSentences(text, max);
+  if (value) lines.push(`${label}: ${value}`);
 }
 
 export function compileScene(
@@ -188,7 +203,6 @@ export function compileScene(
     .map((id) => entityById.get(id))
     .filter((item): item is Entity => item !== undefined);
 
-  // Resolve references only through entities visible in this campaign scene.
   const visibleEntity = (id: string): Entity | undefined => {
     const entity = entityById.get(id);
     return entity && isVisible(entity, scene.id) ? entity : undefined;
@@ -196,7 +210,6 @@ export function compileScene(
 
   const queryTokens = tokensOf(query);
   const phrase = normalizedPhrase(query);
-
   const typeNameOf = (entity: Entity): string => typeById.get(entity.typeId)?.name ?? "Record";
   const designationOf = (entity: Entity): string | null =>
     typeById.get(entity.typeId)?.designation ?? null;
@@ -235,13 +248,9 @@ export function compileScene(
         last = eventIndex;
       }
     }
-    return last >= 0
-      ? (events.length + 1) * 1000 + last * 10 + index
-      : index;
+    return last >= 0 ? (events.length + 1) * 1000 + last * 10 + index : index;
   };
 
-  // Visibility is enforced before retrieval: knowledgeFor excludes every other holder's private records.
-  // Records whose holder or subject is outside the visible layers are excluded before ranking.
   const seenKnowledge = new Set<string>();
   const visibleKnowledge = knowledgeFor(snapshot, campaignId, actorId).filter((item) => {
     if (!item.statement || !item.statement.trim()) return false;
@@ -266,12 +275,7 @@ export function compileScene(
       if (item.subjectId && (participants.includes(item.subjectId) || item.subjectId === scene.locationId)) {
         score += 6;
       }
-      return {
-        record: item,
-        score,
-        recency: knowledgeRecency(item, index),
-        index,
-      };
+      return { record: item, score, recency: knowledgeRecency(item, index), index };
     })
     .sort((left, right) =>
       right.score - left.score ||
@@ -281,7 +285,11 @@ export function compileScene(
     );
 
   const selectedKnowledge = rankedKnowledge.slice(0, MAX_KNOWLEDGE);
+  const omittedDetails: string[] = [];
   let omitted = rankedKnowledge.length - selectedKnowledge.length;
+  for (const item of rankedKnowledge.slice(MAX_KNOWLEDGE)) {
+    omittedDetails.push(`belief:${item.record.id}`);
+  }
 
   const sources = new Set<string>();
   sources.add(campaign.id);
@@ -302,15 +310,10 @@ export function compileScene(
       return;
     }
     const summary = entitySummary(entity, typeById, visibleEntity);
-    const score = queryScore(
-      `${entity.name} ${typeNameOf(entity)} ${entity.lore} ${summary}`,
-      queryTokens,
-      phrase,
-    );
     related.set(entityId, {
       entity,
       essential,
-      score,
+      score: queryScore(`${entity.name} ${typeNameOf(entity)} ${entity.lore} ${summary}`, queryTokens, phrase),
       recency: entityRecency(entityId),
     });
   };
@@ -329,19 +332,14 @@ export function compileScene(
         }
       }
     }
-
-    const keyText = keyNpcFields(participant, typeById, visibleEntity)
-      .map((field) => field.text)
-      .join(" ");
     const text = [
       participant.lore,
       stringField(participant, "bio"),
       stringField(participant, "appearance"),
-      stringField(participant, "explanation"),
-      keyText,
-    ]
-      .filter(Boolean)
-      .join(" ");
+      stringField(participant, "persona"),
+      stringField(participant, "motives"),
+      stringField(participant, "disposition"),
+    ].filter(Boolean).join(" ");
     if (!text) continue;
     for (const entity of snapshot.entities) {
       if (entity.id === participant.id) continue;
@@ -361,8 +359,9 @@ export function compileScene(
       right.score - left.score ||
       right.recency - left.recency ||
       left.entity.id.localeCompare(right.entity.id),
-    )
-    .slice(0, MAX_DEFINITIONS);
+    );
+  const selectedDefinitions = definitions.slice(0, MAX_DEFINITIONS);
+  for (const item of definitions.slice(MAX_DEFINITIONS)) omittedDetails.push(`lore:${item.entity.id}`);
 
   const relations = Array.from(related.values())
     .filter((item) => designationOf(item.entity) !== "definition")
@@ -371,18 +370,13 @@ export function compileScene(
       right.score - left.score ||
       right.recency - left.recency ||
       left.entity.id.localeCompare(right.entity.id),
-    )
-    .slice(0, MAX_RELATIONS);
+    );
+  const selectedRelations = relations.slice(0, MAX_RELATIONS);
+  for (const item of relations.slice(MAX_RELATIONS)) omittedDetails.push(`lore:${item.entity.id}`);
+  omitted += related.size - selectedDefinitions.length - selectedRelations.length;
 
-  // Account for related evidence cut by the per-section caps.
-  omitted += related.size - definitions.length - relations.length;
-
-  const actorBio =
-    stringField(actor, "bio") ||
-    actor.lore ||
-    stringField(actor, "explanation");
+  const actorBio = stringField(actor, "bio") || actor.lore || stringField(actor, "explanation");
   const actorAppearance = stringField(actor, "appearance");
-
   const resourceEntries = Object.entries(campaign.resources[actorId] ?? {})
     .filter(([, amount]) => typeof amount === "number")
     .sort(([left], [right]) => left.localeCompare(right));
@@ -390,126 +384,159 @@ export function compileScene(
     ? resourceEntries.map(([name, amount]) => `${amount} ${name}`).join(", ")
     : "none";
 
-  const stableLines = [
-    "You are the GM and narrator for a player-facing roleplaying scene. Narrate from the player character's viewpoint. Use authoritative world truth, treat scoped beliefs as fallible, and never reveal another character's private knowledge.",
-    `World: ${clip(snapshot.worldName || "Unnamed world", 160)}`,
-    `World premise: ${clip(snapshot.worldSummary || "(none recorded)", 700)}`,
+  const worldLines = [
+    `World: ${completeSentences(snapshot.worldName || "Unnamed world", 160)}`,
+    `Premise: ${completeSentences(snapshot.worldSummary || "No premise is recorded.", 700)}`,
   ];
 
+  const locationSummary = loreSummary(stringField(location, "summary"), stringField(location, "explanation") || location.lore, 280);
   const sceneLines = [
-    `Scene: ${scene.id}`,
-    `Location: ${clip(location.name, 120)} (${location.id})`,
+    `Place: ${location.name}`,
+    locationSummary ? `Place summary: ${locationSummary}` : "",
     `Calendar: Day ${campaign.calendarDay}`,
-    `Scene time: ${clip(scene.timeLabel, 120)}`,
-    `Active participants: ${participantEntities.map((item) => `${clip(item.name, 80)} (${item.id})`).join(", ")}`,
-    "",
-    `Player character: ${clip(actor.name, 120)} (${actor.id})`,
-    `Player bio: ${clip(actorBio || "(none recorded)", 650)}`,
-    `Player appearance: ${clip(actorAppearance || "(none recorded)", 500)}`,
-  ];
+    `Time: ${scene.timeLabel}`,
+    `Present: ${participantEntities.map((item) => item.name).join(", ")}`,
+  ].filter(Boolean);
+
+  const playerLines = [`Name: ${actor.name}`];
+  addLine(playerLines, "Bio", actorBio || "No biography is recorded.", 650);
+  addLine(playerLines, "Appearance", actorAppearance || "No appearance is recorded.", 500);
+  addPersonaLines(playerLines, actor, { includeSecrets: true, viewpoint: true });
+  playerLines.push(`Balance: ${balance}`);
   for (const field of keyNpcFields(actor, typeById, visibleEntity)) {
-    sceneLines.push(`Player ${field.label.toLowerCase()}: ${clip(field.text, 180)}`);
+    addLine(playerLines, field.label, field.text, 180);
   }
-  sceneLines.push(`Player balance: ${clip(balance, 240)}`);
 
   const others = participantEntities.filter((item) => item.id !== actorId);
-  if (others.length > 0) {
-    sceneLines.push("", "Active participants present:");
+  const npcBlocks: string[] = [];
+  if (others.length === 0) {
+    npcBlocks.push("No other characters are present.");
+  } else {
     for (const other of others) {
-      sceneLines.push(`- ${clip(other.name, 100)} (${other.id})`);
-      const bio = stringField(other, "bio") || other.lore;
-      if (bio) sceneLines.push(`  Bio: ${clip(bio, 280)}`);
-      const appearance = stringField(other, "appearance");
-      if (appearance) sceneLines.push(`  Appearance: ${clip(appearance, 200)}`);
+      const lines = [`## ${other.name}`];
+      addLine(lines, "Bio", stringField(other, "bio") || other.lore, 360);
+      addLine(lines, "Appearance", stringField(other, "appearance"), 280);
+      addPersonaLines(lines, other, { includeSecrets: true, viewpoint: false });
       for (const field of keyNpcFields(other, typeById, visibleEntity)) {
-        sceneLines.push(`  ${field.label}: ${clip(field.text, 180)}`);
+        addLine(lines, field.label, field.text, 180);
+      }
+      const bounds = knowledgeBoundsFor(snapshot, campaignId, other, visibleEntity);
+      if (bounds.length) {
+        lines.push("Knowledge boundaries:");
+        lines.push(...bounds);
+      }
+      npcBlocks.push(lines.join("\n"));
+      sources.add(other.id);
+      for (const record of snapshot.knowledge) {
+        if (record.campaignId !== campaignId || record.holderId !== other.id) continue;
+        if (!record.statement.trim()) continue;
+        if (record.subjectId && !visibleEntity(record.subjectId)) continue;
+        sources.add(record.id);
       }
     }
   }
 
-  const parts: string[] = [];
-  const layers: CompiledLayers = { stable: "", scene: "", definitions: "", beliefs: "" };
-  const currentPrompt = (): string => parts.join("\n\n");
-  const appendLayer = (key: keyof CompiledLayers, block: string): void => {
-    if (!block) return;
-    const current = currentPrompt();
-    const separator = current.length > 0 ? 2 : 0;
-    const available = MAX_PROMPT_CHARS - current.length - separator;
-    if (available <= 0) return;
-    const text = block.length > available ? clip(block, available) : block;
-    if (!text) return;
-    parts.push(text);
-    layers[key] = text;
-  };
+  const loreLines: string[] = [];
+  for (const item of [...selectedDefinitions, ...selectedRelations]) {
+    loreLines.push(entityLine(item.entity, typeNameOf(item.entity), designationOf(item.entity), typeById, visibleEntity));
+    sources.add(item.entity.id);
+  }
 
-  appendLayer("stable", stableLines.join("\n"));
-  appendLayer("scene", sceneLines.join("\n"));
-
-  const appendEvidenceSection = (
-    key: keyof CompiledLayers,
-    title: string,
-    items: EvidenceItem[],
-  ): void => {
-    const accepted: EvidenceItem[] = [];
-    for (const item of items) {
-      const candidate = [title, ...accepted.map((entry) => entry.line), item.line].join("\n");
-      const current = currentPrompt();
-      const next = current.length > 0 ? `${current}\n\n${candidate}` : candidate;
-      if (next.length <= MAX_PROMPT_CHARS) {
-        accepted.push(item);
-      } else {
-        omitted += 1;
-      }
-    }
-    if (accepted.length > 0) {
-      appendLayer(key, [title, ...accepted.map((entry) => entry.line)].join("\n"));
-      for (const item of accepted) sources.add(item.source);
-    }
-  };
-
-  const definitionItems: EvidenceItem[] = definitions.map((item) => ({
-    line: entityLine(item.entity, typeNameOf(item.entity), designationOf(item.entity), typeById, visibleEntity),
-    source: item.entity.id,
-  }));
-
-  const relationItems: EvidenceItem[] = relations.map((item) => ({
-    line: entityLine(item.entity, typeNameOf(item.entity), designationOf(item.entity), typeById, visibleEntity),
-    source: item.entity.id,
-  }));
-
-  appendEvidenceSection(
-    "definitions",
-    "Key relations and definitions (authoritative world truth):",
-    [...definitionItems, ...relationItems],
-  );
-
-  const knowledgeItems: EvidenceItem[] = selectedKnowledge.map((item) => {
+  const beliefLines: string[] = [];
+  for (const item of selectedKnowledge) {
     const knowledge = item.record;
     const holder = visibleEntity(knowledge.holderId);
     const subject = knowledge.subjectId ? visibleEntity(knowledge.subjectId) : undefined;
     const belief = knowledge.believedTrue ? "believed true" : "believed false";
-    const visibility = knowledge.visibility === "public" ? "public" : "holder-scoped";
-    const about = subject ? ` (about ${clip(subject.name, 100)})` : "";
-    return {
-      line: `- [${belief}; ${visibility}] ${clip(holder?.name ?? "Unknown holder", 100)}: ${clip(knowledge.statement, 300)}${about}`,
-      source: knowledge.id,
-    };
-  });
+    const visibility = knowledge.visibility === "public" ? "public" : "known to this character";
+    const about = subject ? ` About ${subject.name}.` : "";
+    beliefLines.push(`- [${belief}; ${visibility}] ${holder?.name ?? "Unknown"}: ${completeSentences(knowledge.statement, 300)}${about}`);
+    sources.add(knowledge.id);
+  }
 
-  appendEvidenceSection(
-    "beliefs",
-    `Scoped beliefs for ${clip(actor.name, 100)} (may be false; not world truth; other holders' private knowledge is excluded):`,
-    knowledgeItems,
-  );
+  const identities = [
+    { name: location.name, id: location.id },
+    ...participantEntities.map((item) => ({ name: item.name, id: item.id })),
+  ];
+
+  const sections = {
+    world: ["## World premise", ...worldLines].join("\n"),
+    scene: ["## Current scene", ...sceneLines].join("\n"),
+    player: ["## Player character", ...playerLines].join("\n"),
+    npcs: ["## Present characters", ...npcBlocks].join("\n\n"),
+    lore: loreLines.length ? ["## Relevant lore", ...loreLines].join("\n") : "",
+    beliefs: beliefLines.length
+      ? [`## ${actor.name}'s beliefs`, "These may be false. They are not world truth. Other characters' private knowledge is excluded here.", ...beliefLines].join("\n")
+      : "",
+  };
+
+  const layers: CompiledLayers = {
+    stable: sections.world,
+    scene: [sections.scene, sections.player, sections.npcs].join("\n\n"),
+    definitions: sections.lore,
+    beliefs: sections.beliefs,
+    player: sections.player,
+    npcs: sections.npcs,
+  };
+
+  const prompt = [sections.world, sections.scene, sections.player, sections.npcs, sections.lore, sections.beliefs]
+    .filter(Boolean)
+    .join("\n\n");
 
   return {
-    prompt: currentPrompt(),
+    prompt,
     layers,
     sources: Array.from(sources).sort(),
     omitted,
+    omittedDetails,
     participants,
     locationId: scene.locationId,
+    sections,
+    identities,
   };
+}
+
+function addPersonaLines(
+  lines: string[],
+  entity: Entity,
+  options: { includeSecrets: boolean; viewpoint: boolean },
+): void {
+  addLine(lines, "Persona", stringField(entity, "persona"), 360);
+  addLine(lines, "Voice", stringField(entity, "voice"), 360);
+  addLine(lines, "Motives", stringField(entity, "motives"), 360);
+  addLine(lines, "Fears and flaws", stringField(entity, "fears"), 280);
+  addLine(lines, "Values", stringField(entity, "values"), 280);
+  addLine(lines, "Mood", stringField(entity, "mood"), 160);
+  addLine(lines, "Current goal", stringField(entity, "currentGoal"), 280);
+  addLine(lines, "Disposition", stringField(entity, "disposition"), 360);
+  addLine(lines, "Knowledge boundaries", stringField(entity, "knowledgeBounds"), 280);
+  const secrets = stringField(entity, "secrets");
+  if (options.includeSecrets && secrets) {
+    const label = options.viewpoint
+      ? "Private knowledge (do not narrate unless the player reveals it)"
+      : "Private direction (use for how they act; never narrate this secret or give it to another character)";
+    addLine(lines, label, secrets, 360);
+  }
+}
+
+function knowledgeBoundsFor(
+  snapshot: EngineRecord["snapshot"],
+  campaignId: string,
+  holder: Entity,
+  visibleEntity: VisibleEntityLookup,
+): string[] {
+  const lines: string[] = [];
+  for (const record of snapshot.knowledge) {
+    if (record.campaignId !== campaignId || record.holderId !== holder.id) continue;
+    if (!record.statement.trim()) continue;
+    if (record.subjectId && !visibleEntity(record.subjectId)) continue;
+    const belief = record.believedTrue ? "believes" : "wrongly believes";
+    const scope = record.visibility === "holder"
+      ? "private; use for how they act; never narrate or tell another character"
+      : "public";
+    lines.push(`- ${holder.name} ${belief}: ${completeSentences(record.statement, 240)} (${scope})`);
+  }
+  return lines;
 }
 
 const KEY_NPC_FIELD_PATTERN =
@@ -522,7 +549,12 @@ function keyNpcFields(
 ): { label: string; text: string }[] {
   const type = typeById.get(entity.typeId);
   const result: { label: string; text: string }[] = [];
+  const reserved = new Set([
+    "persona", "voice", "motives", "fears", "values", "secrets", "mood",
+    "currentGoal", "disposition", "knowledgeBounds", "bio", "appearance",
+  ]);
   for (const field of type?.fields ?? []) {
+    if (reserved.has(field.key)) continue;
     if (!KEY_NPC_FIELD_PATTERN.test(field.key) && !KEY_NPC_FIELD_PATTERN.test(field.label)) continue;
     if (
       field.kind !== "text" &&
@@ -548,13 +580,15 @@ function entitySummary(
   const type = typeById.get(entity.typeId);
   const parts: string[] = [];
   for (const field of type?.fields ?? []) {
-    if (field.key === "explanation" || field.key === "bio" || field.key === "appearance") continue;
+    if (field.key === "explanation" || field.key === "bio" || field.key === "appearance" || field.key === "summary" || field.key === "secrets") {
+      continue;
+    }
     if (field.kind !== "reference" && field.kind !== "referenceList" && field.kind !== "text" && field.kind !== "number") {
       continue;
     }
     const text = fieldValueText(entity, field, visibleEntity);
     if (!text) continue;
-    parts.push(`${field.label}: ${clip(text, 80)}`);
+    parts.push(`${field.label}: ${completeSentences(text, 80)}`);
   }
   return parts.join("; ");
 }
@@ -563,15 +597,16 @@ function explanationFor(
   entity: Entity,
   typeById: Map<string, EngineRecord["snapshot"]["types"][number]>,
 ): string {
+  const summary = stringField(entity, "summary");
   const explanation = stringField(entity, "explanation");
-  if (explanation) return explanation;
+  if (summary || explanation) return loreSummary(summary, explanation || entity.lore, 280);
   const type = typeById.get(entity.typeId);
   const bioField = type?.fields.find((field) => field.role === "bio" || field.key === "bio");
   if (bioField) {
     const value = entity.fields[bioField.key];
-    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "string" && value.trim()) return completeSentences(value, 280);
   }
-  return entity.lore.trim();
+  return completeSentences(entity.lore, 280);
 }
 
 function entityLine(
@@ -584,8 +619,8 @@ function entityLine(
   const summary = entitySummary(entity, typeById, visibleEntity);
   const explanation = explanationFor(entity, typeById);
   const label = designation === "definition" ? "Definition" : "Relation";
-  let line = `- ${label} — ${clip(entity.name, 120)} (${typeName})`;
-  if (summary) line += `: ${clip(summary, 200)}`;
-  if (explanation) line += ` — ${clip(explanation, designation === "definition" ? 280 : 220)}`;
-  return clip(line, 500);
+  let line = `- ${label}: ${entity.name} (${typeName})`;
+  if (summary) line += `. ${summary}`;
+  if (explanation) line += `. ${explanation}`;
+  return line;
 }

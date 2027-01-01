@@ -10,6 +10,7 @@ export function BuilderShell({ children }: { children: React.ReactNode }) {
           { href: "/builder", label: "Files" },
           { href: "/builder/types", label: "Types" },
           { href: "/builder/narrator", label: "Narrator" },
+          { href: "/builder/story-settings", label: "Story" },
           { href: "/", label: "World" },
         ]}
       />

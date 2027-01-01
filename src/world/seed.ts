@@ -42,6 +42,7 @@ const HOUSE_TYPE: FileType = {
       kind: "reference",
       targetTypeId: TYPE_CULTURE,
     },
+    { key: "summary", label: "Summary", kind: "longtext" },
   ],
 };
 
@@ -60,69 +61,84 @@ export function createSampleWorld(): World {
       file("race-valyrian", "valyrian", TYPE_RACE, "Valyrian", {
         explanation:
           "Valyrians are a people shaped by dragonfire and old blood. Many have silver-gold hair and violet eyes, and they treat endurance, memory, and lineage as public virtues. A Valyrian body is still a human body; what sets them apart is the history they inherit and the fire they claim as kin.",
+        summary: "Valyrians are a dragonfire people who treat lineage, memory, and endurance as public virtues.",
       }),
       file("race-stoneborn", "stoneborn", TYPE_RACE, "Stoneborn", {
         explanation:
           "Stoneborn are the highland people of the northern cliffs. They are broad-shouldered, weather-cut, and slow to trust a stranger. Their songs keep the names of cairns, oaths, and winters survived.",
+        summary: "Stoneborn are highland cliff people, slow to trust, who keep cairns, oaths, and winters in song.",
       }),
       file("race-tidefolk", "tidefolk", TYPE_RACE, "Tidefolk", {
         explanation:
           "Tidefolk live on the rivers and harbors of the Ember Coast. Dark-haired and sure-footed on wet decks, they measure a person by whether that person keeps a tide-promise.",
+        summary: "Tidefolk live on the rivers and harbors and judge a person by whether they keep a tide-promise.",
       }),
       file("culture-high-valyrian", "high-valyrian", TYPE_CULTURE, "High Valyrian", {
         explanation:
           "High Valyrian is a Dragonblooded Valyrian culture. Its houses claim descent from the dragonlords of the old freehold: they keep the old tongue, the old gods of flame, and the belief that rule is a birthright written in blood. To be High Valyrian is to carry that pride onto a foreign coast and still speak as if the freehold had never fallen.",
+        summary: "High Valyrian houses claim dragonlord descent and treat rule as a birthright written in blood.",
       }),
       file("culture-cliff-clans", "cliff-clans", TYPE_CULTURE, "Cliff Clans", {
         explanation:
           "The Cliff Clans are Stoneborn kin-groups bound by oath, winter stores, and the duty to keep a cairn. A clan chief speaks for the living and the dead of one ridge, never for the whole highland.",
+        summary: "Cliff Clans are Stoneborn kin-groups bound by oath, winter stores, and the duty to keep a cairn.",
       }),
       file("culture-harbor-compact", "harbor-compact", TYPE_CULTURE, "Harbor Compact", {
         explanation:
           "The Harbor Compact is the Tidefolk law of shared docks. Guilds settle disputes by tide-right, posted witness, and the rule that a harbor which cheats a ship will soon have no ships.",
+        summary: "The Harbor Compact is Tidefolk dock law, settled by tide-right and posted witness.",
       }),
       file("god-vhael", "vhael", TYPE_GOD, "Vhael the Unbound Flame", {
         explanation:
           "Vhael is the dragon-god of the High Valyrians, the fire that refuses a hearth. Worshippers offer the first spark of a forge and the last coal of a funeral. Vhael favors courage that spends itself, and despises a flame kept only for show.",
         domain: "Fire, dragons, oaths of blood",
+        summary: "Vhael is the High Valyrian dragon-god of unbound flame, courage, and blood oaths.",
       }),
       file("god-tides", "mother-of-tides", TYPE_GOD, "Mother of Tides", {
         explanation:
           "The Mother of Tides is the harbor goddess of the Tidefolk. She is asked for a safe crossing, a fair bargain, and the return of the drowned. Her priests keep tide-tables as scripture.",
         domain: "Sea, trade, return",
+        summary: "The Mother of Tides is asked for a safe crossing, a fair bargain, and the return of the drowned.",
       }),
       file("god-witness", "stone-witness", TYPE_GOD, "The Stone Witness", {
         explanation:
           "The Stone Witness is the silent god of the Cliff Clans. It does not speak. It remembers. An oath sworn on a cairn is an oath the Witness keeps even after the swearer is gone.",
         domain: "Oaths, memory, stone",
+        summary: "The Stone Witness is the silent clan god that remembers every oath sworn on a cairn.",
       }),
       file("place-coast", "ember-coast", TYPE_PLACE, "The Ember Coast", {
         explanation:
           "The Ember Coast is the whole of this sample world: a black-cliff shore where dragon-forges still glow above river harbors.",
+        summary: "The Ember Coast is a black-cliff shore of dragon-forges and river harbors.",
         parent: null,
       }),
       file("place-emberhold", "emberhold", TYPE_PLACE, "Emberhold", {
         explanation:
           "Emberhold is a citadel of fused black stone above the sea. High Valyrian houses keep halls here, and the forges below never fully cool.",
+        summary: "Emberhold is a black-stone citadel where High Valyrian houses keep halls above never-cooling forges.",
         parent: "place-coast",
       }),
       file("place-harbor", "glass-harbor", TYPE_PLACE, "The Glass Harbor", {
         explanation:
           "The Glass Harbor is the Tidefolk port at the river mouth. Its quays are crowded, its law is the Compact, and its lamps burn green at dusk.",
+        summary: "The Glass Harbor is the crowded Tidefolk port whose Compact law is lit by green dusk lamps.",
         parent: "place-coast",
       }),
       file("place-highcairn", "highcairn", TYPE_PLACE, "Highcairn", {
         explanation:
           "Highcairn is a Stoneborn ridge-town of stacked slate and wind. Clan banners hang from the cairn that gives the place its name.",
+        summary: "Highcairn is a windy Stoneborn ridge-town named for the cairn that holds its clan banners.",
         parent: "place-coast",
       }),
       file("item-blade", "emberglass-blade", TYPE_ITEM, "Emberglass blade", {
         explanation:
           "A High Valyrian sword whose edge holds a dull red light, as if the forge-fire never left the steel.",
+        summary: "The Emberglass blade is a High Valyrian sword whose edge still holds forge-light.",
       }),
       file("item-compass", "tide-compass", TYPE_ITEM, "Tide compass", {
         explanation:
           "A Tidefolk instrument that tracks current as well as north. Harbor pilots trust it more than a star.",
+        summary: "A tide compass tracks current as well as north and is trusted by harbor pilots.",
       }),
       file("house-vael", "house-vael", TYPE_HOUSE, "House Vael", {
         explanation:
@@ -130,6 +146,7 @@ export function createSampleWorld(): World {
         motto: "The fire remembers.",
         seat: "place-emberhold",
         culture: "culture-high-valyrian",
+        summary: "House Vael is a High Valyrian dragonblood house seated at Emberhold.",
       }),
       file("char-aurion", "aurion", TYPE_CHARACTER, "Aurion", {
         bio: "Aurion is a dragonblood heir of House Vael, raised in the halls of Emberhold and sent down the coast to learn whether High Valyrian pride can survive among people who do not kneel to it. He speaks carefully, keeps his temper like a sheathed blade, and treats every promise as a thing the fire will remember.",
@@ -140,6 +157,16 @@ export function createSampleWorld(): World {
         gods: ["god-vhael"],
         house: "house-vael",
         home: "place-emberhold",
+        persona: "Proud, careful, and slow to anger. He treats courtesy as armor and watches more than he boasts.",
+        voice: "Formal and measured. He avoids slang and keeps a High Valyrian cadence. Sample: \"A promise is not a courtesy. It is a debt the fire keeps.\"",
+        motives: "Prove that High Valyrian pride can survive among people who do not kneel, and keep House Vael's name intact.",
+        fears: "Being dismissed as a relic, breaking a remembered promise, or losing the Emberglass blade.",
+        values: "Lineage, kept oaths, and controlled force. He will not spill blood over a slight that words can settle.",
+        secrets: "He is less sure of House Vael's future than he lets anyone see.",
+        mood: "Guarded",
+        currentGoal: "Learn who in Emberhold can be trusted without kneeling.",
+        disposition: "Toward Lysara Vael: kin, wary of her politics, still loyal to the house.",
+        knowledgeBounds: "Knows Emberhold, House Vael custom, and that he was raised here. Does not know Lysara's private Compact promise.",
       }),
       file("char-lysara", "lysara", TYPE_CHARACTER, "Lysara Vael", {
         bio: "Lysara is Aurion's cousin and the sharper politician of House Vael. She keeps the family's alliances, reads every slight, and believes the coast can be ruled by marriage and memory as surely as by dragons.",
@@ -150,6 +177,16 @@ export function createSampleWorld(): World {
         gods: ["god-vhael"],
         house: "house-vael",
         home: "place-emberhold",
+        persona: "Sharp, political, and quick to read a slight. Warmth is chosen, never automatic.",
+        voice: "Precise, courtly, and a little dry. Sample: \"Memory is cheaper than dragons, cousin, and it lasts longer.\"",
+        motives: "Keep House Vael solvent and feared, and rule the coast by marriage, memory, and alliance.",
+        fears: "Public shame for the house, a debt she cannot talk her way out of, and being outplayed in her own hall.",
+        values: "House survival, useful alliances, and the appearance of control. She will not confess a private bargain in public.",
+        secrets: "She promised the Emberglass blade to the Harbor Compact and has not told Aurion.",
+        mood: "Watchful",
+        currentGoal: "Take Aurion's measure and keep the Emberglass matter quiet.",
+        disposition: "Toward Aurion: cousin, useful, not yet trusted with house business.",
+        knowledgeBounds: "Knows house alliances and the Compact promise. Does not know Maera's false belief about the house motto unless she has heard it.",
       }),
       file("char-maera", "maera", TYPE_CHARACTER, "Maera of the Docks", {
         bio: "Maera pilots river barges into the Glass Harbor and settles Compact disputes when the guild masters are slow. She has little patience for high blood and a long memory for anyone who pays a fair tide-price.",
@@ -159,6 +196,16 @@ export function createSampleWorld(): World {
         culture: "culture-harbor-compact",
         gods: ["god-tides"],
         home: "place-harbor",
+        persona: "Frank, practical, and impatient with high blood. She keeps a long memory for fair dealing.",
+        voice: "Plain harbor speech, short sentences, dry humor. Sample: \"Pay the tide-price and we can talk. Cheat it and the river remembers.\"",
+        motives: "Keep the barges moving, settle Compact disputes cleanly, and be paid a fair tide-price.",
+        fears: "A cheated crew, a Compact hearing with no witness, and nobles who treat dock law as decoration.",
+        values: "Fair pay, posted witness, and a kept tide-promise. She will not swear a Compact oath she cannot keep.",
+        secrets: "She believes House Vael's motto is \"The tide pays,\" which is false.",
+        mood: "Brisk",
+        currentGoal: "Get a fair hearing and a fair price before the evening tide.",
+        disposition: "Toward high blood: skeptical. Toward anyone who pays fairly: reliable.",
+        knowledgeBounds: "Knows harbor law and barge work. Does not know House Vael's true motto or Lysara's Compact promise.",
       }),
       file("char-bren", "bren", TYPE_CHARACTER, "Bren of Highcairn", {
         bio: "Bren keeps the Highcairn cairn and speaks for his clan when lowlanders come asking for stone, guides, or oaths. He measures a visitor by whether they will stand in the wind without complaining.",
@@ -168,6 +215,16 @@ export function createSampleWorld(): World {
         culture: "culture-cliff-clans",
         gods: ["god-witness"],
         home: "place-highcairn",
+        persona: "Steady, spare with words, and slow to welcome a stranger. He measures people by how they stand in the wind.",
+        voice: "Low, few words, clan cadence. Sample: \"Stand in the wind. Then we will speak of stone.\"",
+        motives: "Keep the Highcairn cairn, speak for his clan, and trade stone or guidance only with people who keep oaths.",
+        fears: "A broken cairn-oath, a winter without stores, and lowlanders who treat clan dead as scenery.",
+        values: "Oath, memory, and hospitality that is earned. He will not swear on the Witness for a stranger's convenience.",
+        secrets: "He has turned away a lowland buyer who would not swear on the cairn, and he has not told the buyer why.",
+        mood: "Reserved",
+        currentGoal: "See whether a visitor will stand in the wind without complaining.",
+        disposition: "Toward strangers: cautious. Toward oath-keepers: open.",
+        knowledgeBounds: "Knows clan oaths, Highcairn paths, and cairn custom. Does not know Emberhold house bargains.",
       }),
     ],
   };

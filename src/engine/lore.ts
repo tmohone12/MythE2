@@ -4,6 +4,7 @@ export function loreSections(snapshot: EngineSnapshot, entity: Entity): Record<s
   const fields = snapshot.types.find(type => type.id === entity.typeId)?.fields ?? [];
   return Object.fromEntries(fields.flatMap(({ kind, key }) => {
     const text = entity.fields[key];
+    if (key === "secrets") return [];
     return (kind === "text" || kind === "longtext") && typeof text === "string" ? [[key, text]] : [];
   }));
 }
