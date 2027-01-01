@@ -1,4 +1,5 @@
 import { knowledgeFor } from "@/engine/knowledge";
+import { knownDevelopments } from "@/engine/rumors";
 import { EngineError, type Entity, type KnowledgeRecord } from "@/engine/types";
 import type { EngineRecord } from "@/engine/types";
 
@@ -78,6 +79,12 @@ function mentions(text: string, name: string): boolean {
   const target = name.trim();
   if (target.length < 3) return false;
   return new RegExp(`(^|[^a-zA-Z0-9])${escapeRegex(target)}([^a-zA-Z0-9]|$)`, "i").test(text);
+}
+
+function mentionsPerson(text: string, name: string): boolean {
+  if (mentions(text, name)) return true;
+  const first = name.trim().split(/\s+/)[0] ?? "";
+  return first.length >= 3 && mentions(text, first);
 }
 
 function queryScore(text: string, queryTokens: Set<string>, phrase: string): number {
@@ -240,14 +247,21 @@ export function compileScene(
       : index;
   };
 
-  // Visibility is enforced before retrieval: knowledgeFor excludes every other holder's private records.
-  // Records whose holder or subject is outside the visible layers are excluded before ranking.
+  // Viewpoint is the player plus any present character named in the query.
+  // Visibility is enforced before retrieval: only those holders' records, plus public records, are ranked.
+  const viewpointIds = [
+    actorId,
+    ...participantEntities
+      .filter((item) => item.id !== actorId && mentionsPerson(query, item.name))
+      .map((item) => item.id),
+  ];
   const seenKnowledge = new Set<string>();
-  const visibleKnowledge = knowledgeFor(snapshot, campaignId, actorId).filter((item) => {
+  const visibleKnowledge = viewpointIds.flatMap((holderId) => knowledgeFor(snapshot, campaignId, holderId)).filter((item) => {
     if (!item.statement || !item.statement.trim()) return false;
     if (seenKnowledge.has(item.id)) return false;
     const holder = item.holderId ? visibleEntity(item.holderId) : undefined;
     if (!holder) return false;
+    if (!viewpointIds.includes(item.holderId) && item.visibility !== "public") return false;
     if (item.subjectId && !visibleEntity(item.subjectId)) return false;
     seenKnowledge.add(item.id);
     return true;
@@ -501,6 +515,16 @@ export function compileScene(
     `Scoped beliefs for ${clip(actor.name, 100)} (may be false; not world truth; other holders' private knowledge is excluded):`,
     knowledgeItems,
   );
+
+  const developments = knownDevelopments(snapshot, campaignId, viewpointIds).slice(-4);
+  if (developments.length > 0) {
+    const lines = [
+      "Recent world developments known to the scene viewpoint (not unknown secrets):",
+      ...developments.map((event) => `- Day ${event.day}: ${clip(event.flavor || event.summary, 240)}`),
+    ];
+    appendLayer("beliefs", lines.join("\n"));
+    for (const event of developments) sources.add(event.id);
+  }
 
   return {
     prompt: currentPrompt(),

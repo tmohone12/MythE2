@@ -1,4 +1,5 @@
 import { getType } from "@/world/lookup";
+import { factionRuntimeFromWorld } from "@/world/factions";
 import { createSampleWorld, SAMPLE_WORLD_ID } from "@/world/seed";
 import type { World, WorldFile } from "@/world/types";
 import type { CampaignState, EngineSnapshot, Entity, KnowledgeRecord, SceneState } from "./types";
@@ -76,6 +77,10 @@ function sampleCampaign(world: World): CampaignState {
     inventory,
     relationships,
     locations,
+    simSeed: SAMPLE_CAMPAIGN_ID,
+    factions: factionRuntimeFromWorld(world),
+    worldEvents: [],
+    simTicks: [],
   };
 }
 

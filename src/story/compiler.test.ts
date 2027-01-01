@@ -77,7 +77,7 @@ describe("scene context compiler", () => {
 
     const bystander = compileScene(record, SAMPLE_CAMPAIGN_ID, "char-aurion", "");
     expect(bystander.prompt).toContain("Aurion was raised in Emberhold.");
-    expect(bystander.prompt).not.toContain("Harbor Compact");
+    expect(bystander.prompt).not.toContain("promised to the Harbor Compact");
     expect(bystander.sources).not.toContain("know-lysara-promise");
   });
 
@@ -246,7 +246,7 @@ describe("scene context compiler", () => {
     expect(switched.prompt).toContain("MAERA_HARBOR_MOTIVE_205");
     expect(switched.prompt).toContain("MAERA_HARBOR_BOND_206");
     expect(switched.prompt).not.toContain("LYSARA_EDITED_MOTIVE_203");
-    expect(switched.prompt).not.toContain("Lysara Vael");
+    expect(switched.layers.scene).not.toContain("Lysara Vael");
 
     // Switch the viewpoint: the former player character becomes an NPC present in the scene.
     aurion.fields.motivation = "AURION_MOTIVE_207";

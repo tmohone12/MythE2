@@ -52,7 +52,8 @@ it("assembles a single GM request with scoped evidence, bounded history and no s
   expect(system).toContain("Story summary");
   expect(system).toContain("Latest chapter");
   expect(system).toContain("Situational rules");
-  expect(system).not.toContain("promised to the Harbor Compact");
+  expect(system).toContain("promised to the Harbor Compact");
+  expect(system).not.toContain("The tide pays.");
   expect(chats[0].at(-1)?.content).toContain("harbor bell");
   expect(answer.entry.receipt?.historyIds.length).toBeLessThan(history.length);
   expect(answer.entry.events).toEqual([]);

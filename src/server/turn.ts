@@ -8,6 +8,7 @@ import { NarratorError } from "@/story/providers";
 import { fileId, loadCampaign, saveSceneFiles } from "@/storage/story-files";
 import { lastMessageId, SceneConflictError } from "@/storage/scene";
 import { loadWorld, settings, vault, view, type Campaign } from "./vault";
+import { advanceWorldClock } from "./world-clock";
 
 function intent(raw: Record<string,unknown>) {
   const {kind, revision, mode} = raw;
@@ -81,5 +82,12 @@ export async function playTurn(
         await tx.read("gm/instructions.md") !== instructions) throw new SceneConflictError();
     await saveSceneFiles(tx,world,updated,next,lastMessageId(messages),cmd);
     return view({ ...current, revision:current.revision+1, scene:{story:updated,messages:next} });
+  }).then(async saved => {
+    const advanced = saved.latest?.events.some(event => event.kind === "advance_calendar");
+    const clocked = saved.latest?.events.some(event => event.kind === "record_sim_tick");
+    if (cmd.kind !== "undo" && advanced && !clocked) {
+      return (await advanceWorldClock(cmd.storyId)) ?? saved;
+    }
+    return saved;
   });
 }

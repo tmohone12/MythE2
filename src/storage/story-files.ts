@@ -40,7 +40,7 @@ interface Revision {
   entries: JournalEntry[];
   retry?: Pick<JournalEntry, "replyId" | "receipt">;
   request?: string;
-  kind: "start" | "turn" | "undo" | "retry";
+  kind: "start" | "turn" | "undo" | "retry" | "world_clock";
 }
 
 export async function loadCampaign(tx: StoryIO, id: string) {
@@ -173,4 +173,37 @@ export async function saveSceneFiles(tx: StoryIO, world: World, story: StoryReco
     campaign, scene, knowledge: snapshot.knowledge }));
   const list = await catalog(tx);
   tx.write("stories/index.json", json([summary, ...list.filter(item => item.id !== story.id)]));
+}
+
+export async function saveWorldClock(tx: StoryIO, world: World, story: StoryRecord, messages: StoryMessage[], entry: JournalEntry) {
+  const dir = `stories/${fileId(story.id)}`;
+  const previous = await loadCampaign(tx, story.id);
+  if (!previous) throw new SceneConflictError();
+  const journal = [...(previous.scene.story.journal ?? [])];
+  const last = journal.at(-1);
+  if (!last || last.turn.id !== entry.turn.id) throw new SceneConflictError();
+  if (last.events.some(event => event.kind === "record_sim_tick")) return previous;
+  journal[journal.length - 1] = entry;
+  const initial = previous.initial;
+  const { snapshot } = restoreScene(world, story.id, story.character_id, story.place_id, journal, initial);
+  const [campaign] = snapshot.campaigns;
+  const [scene] = snapshot.scenes;
+  const revision = previous.revision + 1;
+  const row: Revision = {
+    id: randomUUID(),
+    kind: "world_clock",
+    storyId: story.id,
+    revision,
+    at: story.updated_at,
+    keepMessages: messages.length,
+    keepTurns: journal.length - 1,
+    messages: [],
+    entries: [entry],
+  };
+  tx.append(`${dir}/turns.jsonl`, row);
+  tx.write(`${dir}/state.json`, json({ revision, lastMessageId: lastMessageId(messages), story: {
+    id: story.id, character_id: story.character_id, character_name: story.character_name,
+    character_slug: story.character_slug, place_id: scene.locationId, updated_at: story.updated_at,
+  }, campaign, scene, knowledge: snapshot.knowledge }));
+  return { ...previous, revision, scene: { story: { ...previous.scene.story, journal }, messages } };
 }
