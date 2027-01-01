@@ -178,15 +178,31 @@ export async function savePlayRecord(tx: VaultTx, storyId: string, recordId: str
   const overlay = current.overlay ?? { edits: {}, deleted: [] };
   overlay.edits[recordId] = { ...overlay.edits[recordId], ...edit };
   overlay.deleted = overlay.deleted.filter((id) => id !== recordId);
+  try {
+    restoreScene(world, storyId, current.scene.story.character_id, current.scene.story.place_id, current.scene.story.journal ?? [], current.initial, overlay);
+  } catch (error) {
+    throw new Error(error instanceof Error ? `That record cannot be saved. ${error.message}` : "That record cannot be saved.");
+  }
   tx.write(`stories/${fileId(storyId)}/play-records.json`, json(overlay));
 }
 
 export async function deletePlayRecord(tx: VaultTx, storyId: string, recordId: string) {
   const current = await loadCampaign(tx, fileId(storyId));
   if (!current) throw new Error("Unknown story.");
+  const world = await loadWorld(tx);
+  const restored = restoreScene(world, storyId, current.scene.story.character_id, current.scene.story.place_id, current.scene.story.journal ?? [], current.initial, current.overlay);
+  if (!(restored.snapshot.campaigns[0].createdIds ?? []).includes(recordId)) {
+    throw new Error("Only narrator-created records can be deleted here.");
+  }
+  if (recordId === current.scene.story.character_id) throw new Error("The player character cannot be deleted.");
   const overlay = current.overlay ?? { edits: {}, deleted: [] };
   if (!overlay.deleted.includes(recordId)) overlay.deleted.push(recordId);
   delete overlay.edits[recordId];
+  try {
+    restoreScene(world, storyId, current.scene.story.character_id, current.scene.story.place_id, current.scene.story.journal ?? [], current.initial, overlay);
+  } catch (error) {
+    throw new Error(error instanceof Error ? `That record cannot be deleted. ${error.message}` : "That record cannot be deleted.");
+  }
   tx.write(`stories/${fileId(storyId)}/play-records.json`, json(overlay));
 }
 

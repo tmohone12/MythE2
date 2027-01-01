@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSampleWorld } from "@/world/seed";
 import { createGM } from "@/engine/gm";
-import { startScene, stageChanges, restoreScene } from "./journal";
+import { startScene, stageChanges, restoreScene, applyPlayOverlay } from "./journal";
 import { runScene } from "./run";
 import { sceneTools } from "./gm-tools";
 import { namesAreClose } from "@/engine/story-changes";
@@ -161,12 +161,12 @@ describe("lasting story changes", () => {
     const start = startScene(world, "npc-away", actor, "place-emberhold");
     const gm = createGM(start, start.snapshot.campaigns[0].id, actor);
     const moved = stageChanges(start, "away-1", actor, gm.update([
-      { kind: "move", entityId: "char-lysara", locationId: "place-emberhold-hall" },
+      { kind: "move", entityId: "char-lysara", locationId: "place-harbor" },
     ]));
     expect(sceneOf(moved.record).locationId).toBe("place-emberhold");
     expect(sceneOf(moved.record).participantIds).toContain(actor);
     expect(sceneOf(moved.record).participantIds).not.toContain("char-lysara");
-    expect(moved.record.snapshot.campaigns[0].locations["char-lysara"]).toBe("place-emberhold-hall");
+    expect(moved.record.snapshot.campaigns[0].locations["char-lysara"]).toBe("place-harbor");
     const restored = restoreScene(world, "npc-away", actor, "place-emberhold", [moved.entry]);
     expect(restored.snapshot.scenes[0].locationId).toBe("place-emberhold");
     expect(restored.snapshot.scenes[0].participantIds).toContain(actor);
@@ -205,6 +205,42 @@ describe("lasting story changes", () => {
     expect(undone.snapshot.scenes[0].locationId).toBe("place-emberhold");
     expect(undone.snapshot.campaigns[0].locations[actor]).toBe("place-emberhold");
     expect(undone.snapshot.scenes[0].participantIds).toContain("char-lysara");
+  });
+
+  it("keeps authored participants whose stored location is a parent place", () => {
+    const start = startScene(world, "chart-room", actor, "place-emberhold-hall");
+    start.snapshot.scenes[0].locationId = "place-emberhold-hall";
+    start.snapshot.campaigns[0].locations[actor] = "place-emberhold-hall";
+    start.snapshot.campaigns[0].locations["char-lysara"] = "place-emberhold";
+    start.snapshot.campaigns[0].locations["char-maera"] = "place-emberhold";
+    start.snapshot.scenes[0].participantIds = [actor, "char-lysara", "char-maera"];
+    const gm = createGM(start, start.snapshot.campaigns[0].id, actor);
+    const introduced = stageChanges(start, "intro-1", actor, gm.update([{
+      kind: "create_character", id: "", slug: "", name: "Daenora", description: "A scout.",
+      appearance: "A salt coat.", role: "", placeId: "place-emberhold-hall", persona: "", voice: "", motives: "",
+      raceId: "", cultureId: "", bloodlineIds: [],
+    }]));
+    expect(introduced.record.snapshot.scenes[0].participantIds).toEqual(expect.arrayContaining([actor, "char-lysara", "char-maera"]));
+    const statusGm = createGM(introduced.record, introduced.record.snapshot.campaigns[0].id, actor);
+    const injured = stageChanges(introduced.record, "status-1", actor, statusGm.update([
+      { kind: "set_status", entityId: actor, status: "injured" },
+    ]));
+    expect(injured.record.snapshot.scenes[0].locationId).toBe("place-emberhold-hall");
+    expect(injured.record.snapshot.scenes[0].participantIds).toEqual(expect.arrayContaining([actor, "char-lysara", "char-maera"]));
+  });
+
+  it("cascade-cleans a deleted held item so the story still loads", () => {
+    const start = startScene(world, "delete-item", actor, "place-emberhold");
+    const gm = createGM(start, start.snapshot.campaigns[0].id, actor);
+    const gained = stageChanges(start, "gain-1", actor, gm.update([{
+      kind: "gain_item", characterId: actor, itemId: "", slug: "", name: "Chart glass", description: "A small lens.",
+    }]));
+    const itemId = gained.record.snapshot.campaigns[0].heldItems?.[actor]?.[0]?.itemId;
+    expect(itemId).toBeTruthy();
+    const cleaned = applyPlayOverlay(gained.record, { edits: {}, deleted: [itemId!] });
+    expect(cleaned.snapshot.campaigns[0].inventory[actor] ?? []).not.toContain(itemId);
+    expect(cleaned.snapshot.campaigns[0].heldItems?.[actor] ?? []).toEqual([]);
+    expect(cleaned.snapshot.entities.some((item) => item.id === itemId)).toBe(false);
   });
 
   it("saves story changes with the turn so a later restore matches", async () => {

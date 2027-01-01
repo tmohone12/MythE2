@@ -201,10 +201,31 @@ export function applyPlayOverlay(record: EngineRecord, overlay?: PlayRecordOverl
         delete campaign.heldItems![id];
       }
       campaign.bonds = (campaign.bonds ?? []).filter((bond) => !deleted.has(bond.fromId) && !deleted.has(bond.toId));
+      for (const owner of Object.keys(campaign.inventory)) {
+        campaign.inventory[owner] = (campaign.inventory[owner] ?? []).filter((id) => !deleted.has(id));
+      }
+      for (const owner of Object.keys(campaign.heldItems ?? {})) {
+        campaign.heldItems![owner] = (campaign.heldItems![owner] ?? []).filter((item) => !deleted.has(item.itemId));
+      }
+      for (const [entityId, locationId] of Object.entries(campaign.locations)) {
+        if (deleted.has(locationId)) delete campaign.locations[entityId];
+      }
+    }
+    for (const entity of next.snapshot.entities) {
+      for (const [key, value] of Object.entries(entity.fields)) {
+        if (typeof value === "string" && deleted.has(value)) entity.fields[key] = null;
+        if (Array.isArray(value)) entity.fields[key] = value.filter((id) => !deleted.has(id));
+      }
     }
     next.snapshot.knowledge = next.snapshot.knowledge.filter((item) => !deleted.has(item.holderId) && (!item.subjectId || !deleted.has(item.subjectId)));
     for (const scene of next.snapshot.scenes) {
       scene.participantIds = scene.participantIds.filter((id) => !deleted.has(id));
+      if (deleted.has(scene.locationId)) {
+        const playerId = next.snapshot.campaigns[0]?.playerCharacterId;
+        const fallback = playerId ? next.snapshot.campaigns[0]?.locations[playerId] : undefined;
+        if (!fallback) throw new EngineError("That place cannot be deleted while the player is there.");
+        scene.locationId = fallback;
+      }
     }
   }
   for (const [id, edit] of Object.entries(overlay.edits ?? {})) {

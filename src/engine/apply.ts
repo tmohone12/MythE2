@@ -5,7 +5,10 @@ import {
   findCloseName,
   isCharacterStatus,
   isRelationshipType,
-  refreshSceneParticipants,
+  addParticipant,
+  characterPresentAt,
+  participantsAfterPlayerArrival,
+  removeParticipant,
 } from "./story-changes";
 import { EngineError, type EngineSnapshot, type LedgerEvent, type ProposedChange, type TurnProposal, type TurnRecord, type TurnResult } from "./types";
 import { validateSnapshot } from "./validate";
@@ -233,8 +236,14 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
     // Only the player character carries the scene. An NPC move changes who is present.
     if (scene && current.playerCharacterId && change.entityId === current.playerCharacterId) {
       scene.locationId = change.locationId;
+      scene.participantIds = participantsAfterPlayerArrival(snapshot, campaignId);
+    } else if (scene) {
+      if (characterPresentAt(snapshot, campaignId, change.entityId, scene.locationId)) {
+        addParticipant(snapshot, campaignId, change.entityId);
+      } else {
+        removeParticipant(snapshot, campaignId, change.entityId);
+      }
     }
-    refreshSceneParticipants(snapshot, campaignId);
     return;
   }
   if (change.kind === "update_entity") {
@@ -308,7 +317,10 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
     current.statuses![change.id] = "alive";
     current.heldItems![change.id] = [];
     current.createdIds!.push(change.id);
-    refreshSceneParticipants(snapshot, campaignId);
+    const scene = snapshot.scenes.find((item) => item.campaignId === campaignId);
+    if (scene && characterPresentAt(snapshot, campaignId, change.id, scene.locationId)) {
+      addParticipant(snapshot, campaignId, change.id);
+    }
     return;
   }
   if (change.kind === "create_place") {
@@ -333,7 +345,7 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
   }
   if (change.kind === "set_status") {
     current.statuses![change.entityId] = change.status;
-    refreshSceneParticipants(snapshot, campaignId);
+    if (change.status === "missing") removeParticipant(snapshot, campaignId, change.entityId);
     return;
   }
   if (change.kind === "set_relationship") {

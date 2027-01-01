@@ -195,22 +195,62 @@ export function assertStoryCaps(changes: ProposedChange[], actorId: string): voi
   }
 }
 
-export function visibleParticipants(snapshot: EngineSnapshot, campaignId: string): string[] {
+function parentPlaceId(snapshot: EngineSnapshot, placeId: string): string | null {
+  const place = snapshot.entities.find((item) => item.id === placeId);
+  const parent = place?.fields.parent;
+  return typeof parent === "string" && parent ? parent : null;
+}
+
+/** True when two places are the same, or one sits inside the other. */
+export function placesSharePresence(snapshot: EngineSnapshot, leftId: string, rightId: string): boolean {
+  if (!leftId || !rightId) return false;
+  if (leftId === rightId) return true;
+  const walk = (start: string, target: string) => {
+    const seen = new Set<string>();
+    let current: string | null = start;
+    while (current && !seen.has(current)) {
+      if (current === target) return true;
+      seen.add(current);
+      current = parentPlaceId(snapshot, current);
+    }
+    return false;
+  };
+  return walk(leftId, rightId) || walk(rightId, leftId);
+}
+
+export function characterPresentAt(snapshot: EngineSnapshot, campaignId: string, characterId: string, placeId: string): boolean {
+  const campaign = snapshot.campaigns.find((item) => item.id === campaignId);
+  if (!campaign) return false;
+  ensureCampaignPlayState(campaign);
+  if (statusOf(campaign, characterId) === "missing") return false;
+  const locationId = campaign.locations[characterId];
+  return Boolean(locationId && placesSharePresence(snapshot, locationId, placeId));
+}
+
+/** Who is present after the player arrives somewhere. Authored lists are not rebuilt while the player stays. */
+export function participantsAfterPlayerArrival(snapshot: EngineSnapshot, campaignId: string): string[] {
   const campaign = snapshot.campaigns.find((item) => item.id === campaignId);
   const scene = snapshot.scenes.find((item) => item.campaignId === campaignId);
   if (!campaign || !scene) return [];
   ensureCampaignPlayState(campaign);
-  return snapshot.entities
+  const ids = snapshot.entities
     .filter((entity) => snapshot.types.find((type) => type.id === entity.typeId)?.designation === "character")
-    .filter((entity) => campaign.locations[entity.id] === scene.locationId)
-    .filter((entity) => statusOf(campaign, entity.id) !== "missing")
+    .filter((entity) => characterPresentAt(snapshot, campaignId, entity.id, scene.locationId))
     .map((entity) => entity.id);
+  if (campaign.playerCharacterId && !ids.includes(campaign.playerCharacterId)) ids.unshift(campaign.playerCharacterId);
+  return ids;
 }
 
-export function refreshSceneParticipants(snapshot: EngineSnapshot, campaignId: string): void {
+export function addParticipant(snapshot: EngineSnapshot, campaignId: string, characterId: string): void {
+  const scene = snapshot.scenes.find((item) => item.campaignId === campaignId);
+  if (!scene || scene.participantIds.includes(characterId)) return;
+  scene.participantIds = [...scene.participantIds, characterId];
+}
+
+export function removeParticipant(snapshot: EngineSnapshot, campaignId: string, characterId: string): void {
   const scene = snapshot.scenes.find((item) => item.campaignId === campaignId);
   if (!scene) return;
-  scene.participantIds = visibleParticipants(snapshot, campaignId);
+  scene.participantIds = scene.participantIds.filter((id) => id !== characterId);
 }
 
 export function changeLabel(change: ProposedChange, snapshot: EngineSnapshot, actorId: string): string {

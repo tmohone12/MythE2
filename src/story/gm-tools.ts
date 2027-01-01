@@ -86,7 +86,7 @@ export const GM_NATIVE_TOOLS = [
     type: "function" as const,
     function: {
       name: "update",
-      description: "Propose typed changes. Mood, current goal, and disposition may change for present characters. Mechanical effects must match this turn's authorized results. Lasting story changes may also be proposed here.",
+      description: "Propose typed changes already authorized this turn.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -99,7 +99,7 @@ export const GM_NATIVE_TOOLS = [
     type: "function" as const,
     function: {
       name: "introduce_character",
-      description: "Create a new character who is not already in the world. Use sparingly. Names are checked against existing people. Race, culture, and bloodlines are optional and must name existing records. Leave them blank if unknown. Never copy the player character's race, culture, or bloodline.",
+      description: "Create a new character. Optional race, culture, and bloodlines must name existing records; leave them blank if unknown.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -124,7 +124,7 @@ export const GM_NATIVE_TOOLS = [
     type: "function" as const,
     function: {
       name: "introduce_place",
-      description: "Create a new place under an existing parent place. Use sparingly.",
+      description: "Create a place under an existing parent.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -158,7 +158,7 @@ export const GM_NATIVE_TOOLS = [
     type: "function" as const,
     function: {
       name: "set_status",
-      description: "Change a character's status: alive, injured, dead, missing, or imprisoned.",
+      description: "Set status: alive, injured, dead, missing, or imprisoned.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -174,7 +174,7 @@ export const GM_NATIVE_TOOLS = [
     type: "function" as const,
     function: {
       name: "set_relationship",
-      description: "Record or update how one character stands toward another.",
+      description: "Record how one character stands toward another.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -192,7 +192,7 @@ export const GM_NATIVE_TOOLS = [
     type: "function" as const,
     function: {
       name: "record_fact",
-      description: "Record a lasting fact learned by the player or an NPC. Belief may be false.",
+      description: "Record a lasting fact. Belief may be false.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -211,7 +211,7 @@ export const GM_NATIVE_TOOLS = [
     type: "function" as const,
     function: {
       name: "record_item",
-      description: "Record an item the player or a character gains or loses. A simple list is enough.",
+      description: "Record an item gained or lost.",
       parameters: {
         type: "object",
         additionalProperties: false,
