@@ -5,8 +5,10 @@ import { use } from "react";
 import { DefinitionBlocks, LinkedBlocks } from "@/components/DefinitionBlocks";
 import { MissingWorld } from "@/components/MissingWorld";
 import { PlayerShell } from "@/components/PlayerShell";
+import { PortraitPanel } from "@/components/PortraitPanel";
 import { StartStoryButton } from "@/components/StartStoryButton";
 import { useAppData } from "@/components/AppData";
+import { appearanceOf } from "@/world/appearance";
 import { getFileBySlug, getType } from "@/world/lookup";
 import { characterPage } from "@/world/resolve";
 
@@ -17,28 +19,54 @@ export default function CharacterPage({ params }: { params: Promise<{ slug: stri
   const type = file ? getType(world, file.typeId) : undefined;
   if (!file || type?.designation !== "character") return <MissingWorld />;
   const page = characterPage(world, file);
+  const look = appearanceOf(file);
   const culture = page.definitions.find((group) => group.fieldKey === "culture")?.files[0];
   const race = page.definitions.find((group) => group.fieldKey === "race")?.files[0];
+  const lookBits = [
+    ["Age", look.age],
+    ["Build", look.build],
+    ["Face", look.face],
+    ["Hair", look.hair],
+    ["Eyes", look.eyes],
+    ["Skin", look.skin],
+    ["Clothing", look.clothing],
+    ["Marks", look.marks],
+  ].filter((item) => item[1]);
 
   return (
     <PlayerShell>
-      <main className="page narrow">
+      <main className="page">
         <p className="kicker">Character</p>
-        <h1>{page.name}</h1>
-        <p className="meta">{[race?.name, culture?.name].filter(Boolean).join(" · ")}</p>
-        <StartStoryButton characterSlug={file.slug} label={`Play as ${page.name}`} />
+        <div className="character-layout">
+          <PortraitPanel entityId={file.id} title={page.name} />
+          <div>
+            <h1>{page.name}</h1>
+            <p className="meta">{[race?.name, culture?.name].filter(Boolean).join(" · ")}</p>
+            <StartStoryButton characterSlug={file.slug} label={`Play as ${page.name}`} />
 
-        <h2>Bio</h2>
-        <p className="prose narration">{page.bio}</p>
+            <h2>Bio</h2>
+            <p className="prose narration">{page.bio}</p>
 
-        <h2>Appearance</h2>
-        <p className="prose narration">{page.appearance}</p>
+            <h2>Appearance</h2>
+            {lookBits.length > 0 ? (
+              <div className="look-list">
+                {lookBits.map(([label, value]) => (
+                  <div key={label}>
+                    <span>{label}</span>
+                    {value}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            <p className="prose narration">{look.summary || page.appearance}</p>
 
-        <DefinitionBlocks groups={page.definitions} />
-        <LinkedBlocks groups={page.links} />
+            <DefinitionBlocks groups={page.definitions} />
+            <LinkedBlocks groups={page.links} />
+          </div>
+        </div>
 
         <p className="meta" style={{ marginTop: 40 }}>
-          <Link href="/">Back to the world</Link>
+          <Link href="/">Back to the library</Link>
         </p>
       </main>
     </PlayerShell>

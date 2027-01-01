@@ -123,6 +123,11 @@ export const EXAMPLE_STORY: StoryPackage = {
       ],
     },
     factionIds: [],
+    artDirection: {
+      preset: "painted-classic",
+      custom: "Harbor lamplight and glass reflections.",
+      avoid: "text, letters, watermark, logo, extra fingers, deformed hands, modern clothing, photograph, blurry, low quality, cropped head",
+    },
     start: {
       playerCharacterId: "char-maera",
       locationId: "place-archive",

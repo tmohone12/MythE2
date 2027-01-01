@@ -7,6 +7,7 @@ import type { SceneView, StoryMessage } from "@/storage/types";
 import { formatPlayerAction, parseComposerCommand, type ActionMode } from "@/story/actions";
 import { newId } from "@/world/ids";
 import { StoryText } from "./StoryText";
+import { PortraitPanel } from "./PortraitPanel";
 
 const PLACEHOLDERS: Record<ActionMode, string> = {
   do: "What do you do?",
@@ -217,12 +218,19 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
             <Link href="/builder" onClick={() => setMenuOpen(false)}>
               Builder
             </Link>
+            <Link href="/builder/story" onClick={() => setMenuOpen(false)}>
+              Story look
+            </Link>
           </div>
         ) : null}
       </header>
 
       <main className="play-page">
         <div className="play-log">
+          <details className="scene-art">
+            <summary className="note">Scene image</summary>
+            <PortraitPanel entityId={story.id} kind="scene" storyId={story.id} title={story.character_name} />
+          </details>
           {shown.map((message) =>
             message.role === "player" ? (
               <p

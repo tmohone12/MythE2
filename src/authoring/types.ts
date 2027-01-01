@@ -38,6 +38,12 @@ export interface StoryRules {
  * Story parameters stored in world/story.json.
  * `world` on the package is the engine World type, not a copy of these fields.
  */
+export interface StoryArtDirection {
+  preset: "painted-classic" | "ink-and-gold" | "illuminated-manuscript" | "quiet-realism" | "custom";
+  custom: string;
+  avoid: string;
+}
+
 export interface StoryManifest {
   specVersion: typeof STORY_SPEC_VERSION;
   premise: string;
@@ -49,6 +55,11 @@ export interface StoryManifest {
    * Faction simulation is not implemented; this is the extension point.
    */
   factionIds: string[];
+  /**
+   * Overall painted look for portraits and scene images.
+   * Missing on older packages; the engine fills painted-classic.
+   */
+  artDirection?: StoryArtDirection;
   start: StoryStart;
 }
 

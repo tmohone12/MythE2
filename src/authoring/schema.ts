@@ -154,6 +154,20 @@ export const STORY_JSON_SCHEMA = {
         situational: { type: "array", items: { $ref: "#/$defs/StorySituationalRule" } },
       },
     },
+    ArtDirection: {
+      type: "object",
+      additionalProperties: false,
+      required: ["preset", "custom", "avoid"],
+      description: "Overall painted look for portraits and scene images. Default preset is painted-classic.",
+      properties: {
+        preset: {
+          type: "string",
+          enum: ["painted-classic", "ink-and-gold", "illuminated-manuscript", "quiet-realism", "custom"],
+        },
+        custom: { type: "string", description: "Extra art direction text. Required in spirit when preset is custom." },
+        avoid: { type: "string", description: "Negative prompt: things the image should not include." },
+      },
+    },
     StoryManifest: {
       type: "object",
       additionalProperties: false,
@@ -169,6 +183,7 @@ export const STORY_JSON_SCHEMA = {
           items: idSchema,
           description: `IDs of world files that represent factions. Reserved type id ${FACTION_TYPE_ID}. Faction simulation is not implemented yet.`,
         },
+        artDirection: { $ref: "#/$defs/ArtDirection" },
         start: { $ref: "#/$defs/StoryStart" },
       },
     },

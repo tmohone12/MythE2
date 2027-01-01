@@ -1,6 +1,7 @@
 import { getType } from "@/world/lookup";
 import type { World } from "@/world/types";
 import { GM_INSTRUCTIONS } from "@/story/gm-tools";
+import { defaultArtDirection, normalizeArtDirection } from "@/image/art-direction";
 import type { VaultTx } from "@/storage/transaction";
 import { json } from "@/storage/story-files";
 import {
@@ -41,6 +42,7 @@ export function defaultManifest(world: World): StoryManifest {
     genre: "",
     rules: emptyRules(),
     factionIds,
+    artDirection: defaultArtDirection(),
     start,
   };
 }
@@ -55,7 +57,8 @@ export function parseManifest(raw: unknown): StoryManifest {
       },
     ]);
   }
-  return raw as unknown as StoryManifest;
+  const manifest = raw as unknown as StoryManifest;
+  return { ...manifest, artDirection: normalizeArtDirection(manifest.artDirection) };
 }
 
 export async function readManifest(tx: VaultTx): Promise<StoryManifest | null> {

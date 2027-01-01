@@ -20,6 +20,12 @@ Run on local Linux storage with `flock` available. The server owns `.mythe2/` in
 - `stories/<id>/initial.json` pins starting state. `turns.jsonl` holds commands and events, `state.json` the current projection, and `chapters/<reply-id>.md` the narration. Retry and Undo preserve earlier records.
 - Stop the server before external edits and backups. Copy the entire directory including hidden files. Do not manually edit generated state or logs.
 
+## Images
+
+Portraits use the story's art direction first, then the character bio, race record, and appearance. Open a character and choose **Paint portrait**. The composed prompt is shown so you can check it, and **Regenerate** paints again. With no image key, the app stores a stand-in portrait.
+
+Set `IMAGE_PROVIDER`, `IMAGE_MODEL`, and either `IMAGE_API_KEY` or the existing OpenRouter `NARRATOR_API_KEY`. xAI uses `XAI_API_KEY`. The story look lives in the builder under **Story look**.
+
 ## Narrator keys
 
 Add an OpenAI, xAI, OpenAI-compatible, Anthropic, or Google key in the builder under Narrator, or set the matching environment values. For a server, set `NARRATOR_PROVIDER`, the key, and `NARRATOR_MODEL`. OpenAI-compatible services such as OpenRouter and Z.ai also need `NARRATOR_BASE_URL` and `NARRATOR_API_KEY`. Keys are never shown back to the player. With no key, the stand-in tells the story.
@@ -48,6 +54,7 @@ npm run lint
 - Character pages that show race, culture, and gods inline
 - A play screen with Do, Say, and Story turns, plus Continue, Retry, and Undo
 - A card library for the world, characters, places, and saved stories
+- Character portraits and optional scene images, painted only when you ask
 - A separate builder for creating and editing files
 - A sample world with Aurion of House Vael
 - A layered entity schema and an event ledger for accepted state changes

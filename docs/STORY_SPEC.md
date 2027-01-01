@@ -24,6 +24,7 @@ A story package is one JSON object:
 - `premise`, `tone`, `genre`
 - `rules.principles` and `rules.situational`
 - `factionIds`
+- `artDirection`: overall painted look for portraits and scene images
 - `start`: player character, place, time, participants, and knowledge
 
 When a campaign starts, `story.start.knowledge` becomes campaign `KnowledgeRecord`s. The engine adds `campaignId`. Belief stays distinct from truth: `believedTrue` may be false.
@@ -53,6 +54,8 @@ Built-in types:
 | Type id | Designation | Required fields |
 | --- | --- | --- |
 | `type-character` | character | `bio`, `appearance`, `race`, `culture` |
+
+Optional character look fields, used by image prompts when present: `age`, `build`, `face`, `hair`, `eyes`, `skin`, `clothing`, `marks`. Keep `appearance` as the prose summary. Do not copy a race's explanation onto the character.
 | `type-place` | place | `explanation` |
 | `type-race` | definition | `explanation` |
 | `type-culture` | definition | `explanation` |
@@ -115,6 +118,24 @@ Faction simulation is not part of this spec version. Leave a clean extension poi
 
 A later faction simulation can read `type-faction` files and `factionIds` without changing this package shape.
 
+## Art direction
+
+`story.artDirection` is the first layer of every image prompt:
+
+```json
+{
+  "preset": "painted-classic",
+  "custom": "",
+  "avoid": "text, letters, watermark, logo, extra fingers, deformed hands, modern clothing, photograph, blurry, low quality, cropped head"
+}
+```
+
+Presets: `painted-classic` (classical oil painting), `ink-and-gold`, `illuminated-manuscript`, `quiet-realism`, and `custom`. When the preset is `custom`, put the painted direction in `custom`. Extra `custom` text is appended to a named preset.
+
+Image prompts are composed in code, in this order: art direction, character bio, race from the canonical race record, structured appearance, optional scene or framing, then the avoid list. Portraits are painted only when a person asks. They are never generated automatically on a turn.
+
+Older packages may omit `artDirection`. The engine then uses `painted-classic`.
+
 ## Narrator instructions
 
 `narratorInstructions` is required, non-empty, and at most 32,000 characters. It is stored at `gm/instructions.md`.
@@ -164,6 +185,14 @@ Exports include secrets. `story.start.knowledge` can hold private beliefs, and n
           { "key": "inventory", "label": "Inventory", "kind": "referenceList", "targetTypeId": "type-item" },
           { "key": "bio", "label": "Bio", "kind": "longtext", "role": "bio", "required": true },
           { "key": "appearance", "label": "Appearance", "kind": "longtext", "role": "appearance", "required": true },
+          { "key": "age", "label": "Age", "kind": "text" },
+          { "key": "build", "label": "Build", "kind": "text" },
+          { "key": "face", "label": "Face", "kind": "text" },
+          { "key": "hair", "label": "Hair", "kind": "text" },
+          { "key": "eyes", "label": "Eyes", "kind": "text" },
+          { "key": "skin", "label": "Skin", "kind": "text" },
+          { "key": "clothing", "label": "Clothing", "kind": "text" },
+          { "key": "marks", "label": "Distinguishing marks", "kind": "text" },
           { "key": "race", "label": "Race", "kind": "reference", "targetTypeId": "type-race", "required": true },
           { "key": "culture", "label": "Culture", "kind": "reference", "targetTypeId": "type-culture", "required": true },
           { "key": "gods", "label": "Gods", "kind": "referenceList", "targetTypeId": "type-god" },
@@ -331,6 +360,11 @@ Exports include secrets. `story.start.knowledge` can hold private beliefs, and n
       ]
     },
     "factionIds": [],
+    "artDirection": {
+      "preset": "painted-classic",
+      "custom": "Harbor lamplight and glass reflections.",
+      "avoid": "text, letters, watermark, logo, extra fingers, deformed hands, modern clothing, photograph, blurry, low quality, cropped head"
+    },
     "start": {
       "playerCharacterId": "char-maera",
       "locationId": "place-archive",
