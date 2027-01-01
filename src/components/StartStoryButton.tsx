@@ -32,7 +32,7 @@ export function StartStoryButton({ characterSlug, label }: { characterSlug: stri
 
   return (
     <div>
-      <button className="button" type="button" onClick={start} disabled={busy}>
+      <button className="button primary" type="button" onClick={start} disabled={busy}>
         {busy ? "Starting…" : label}
       </button>
       {error ? <p className="error">{error}</p> : null}

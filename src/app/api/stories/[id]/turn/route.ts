@@ -9,8 +9,8 @@ export async function POST(
 ) {
   try {
     const { id } = await context.params;
-    const text = await readTurnBody(request);
-    return streamStoryReply(id, text);
+    const { text, mode } = await readTurnBody(request);
+    return streamStoryReply(id, "turn", text, mode);
   } catch (error) {
     const message =
       error instanceof NarratorError

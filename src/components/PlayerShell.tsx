@@ -1,20 +1,17 @@
-import Link from "next/link";
+import { AppMenu } from "./AppMenu";
 
 export function PlayerShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="shell">
-      <header className="topbar">
-        <Link href="/" className="brand">
-          MythEngine
-        </Link>
-        <nav>
-          <Link href="/">World</Link>
-          <Link href="/play">Play</Link>
-          <Link href="/builder" className="quiet-link">
-            Builder
-          </Link>
-        </nav>
-      </header>
+      <AppMenu
+        brandHref="/"
+        brand="MythEngine"
+        links={[
+          { href: "/", label: "World" },
+          { href: "/play", label: "Stories" },
+          { href: "/builder", label: "Builder" },
+        ]}
+      />
       {children}
     </div>
   );

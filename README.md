@@ -13,6 +13,8 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). The sample world loads on its own. With no narrator key, a built-in stand-in tells the story.
 
+When the app is published, it uses the hosted Postgres database and creates its tables on startup if they are not there yet.
+
 ## Narrator keys
 
 Add an OpenAI, xAI, Anthropic, or Google key in the builder under Narrator, or set `OPENAI_API_KEY`, `XAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GOOGLE_API_KEY`. Keys stay on the server.
@@ -29,7 +31,8 @@ npm run lint
 
 - Typed world files, including reference fields and custom file types
 - Character pages that show race, culture, and gods inline
-- A play screen where the narrator reads the world and answers the player
+- A play screen with Do, Say, and Story turns, plus Continue, Retry, and Undo
+- A card library for the world, characters, places, and saved stories
 - A separate builder for creating and editing files
 - A sample world with Aurion of House Vael
 

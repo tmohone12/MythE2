@@ -23,7 +23,7 @@ export default async function WorldFilePage({
 
   return (
     <PlayerShell>
-      <main className="page">
+      <main className="page narrow">
         <p className="kicker">{page.typeName}</p>
         <h1>{page.name}</h1>
         {page.explanation ? <p className="prose narration">{page.explanation}</p> : null}
@@ -38,9 +38,9 @@ export default async function WorldFilePage({
         {page.referencedBy.length > 0 ? (
           <>
             <h2>Named by</h2>
-            <div className="list">
+            <div className="card-grid">
               {page.referencedBy.map((item) => (
-                <Link key={`${item.slug}-${item.name}`} href={item.href}>
+                <Link key={`${item.slug}-${item.name}`} className="card" href={item.href}>
                   <strong>{item.name}</strong>
                   <span>{item.typeName}</span>
                 </Link>

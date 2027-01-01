@@ -7,5 +7,5 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ) {
   const { id } = await context.params;
-  return streamStoryReply(id, null);
+  return streamStoryReply(id, "open");
 }

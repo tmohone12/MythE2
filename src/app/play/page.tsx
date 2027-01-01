@@ -14,16 +14,16 @@ export default async function PlayHomePage() {
   return (
     <PlayerShell>
       <main className="page">
-        <p className="kicker">Play</p>
+        <p className="kicker">Stories</p>
         <h1>Begin a story</h1>
         <p className="lede">Choose who you are. The narrator reads this world and answers what you do.</p>
 
         {stories.length > 0 ? (
           <>
-            <h2>Continue</h2>
-            <div className="list">
+            <h2>Saved stories</h2>
+            <div className="card-grid">
               {stories.map((story) => (
-                <Link key={story.id} href={`/play/${story.id}`}>
+                <Link key={story.id} className="card" href={`/play/${story.id}`}>
                   <strong>{story.character_name}</strong>
                   <span>Resume this story</span>
                 </Link>
@@ -33,15 +33,15 @@ export default async function PlayHomePage() {
         ) : null}
 
         <h2>Characters</h2>
-        <div className="list">
+        <div className="card-grid">
           {characters.map((character) => (
-            <div key={character.id} className="play-pick">
-              <div>
-                <strong>{character.name}</strong>
-                <span>{textValue(character, "bio").slice(0, 140)}…</span>
+            <article key={character.id} className="card">
+              <strong>{character.name}</strong>
+              <span>{textValue(character, "bio").slice(0, 140)}…</span>
+              <div className="card-action">
+                <StartStoryButton characterSlug={character.slug} label={`Play as ${character.name}`} />
               </div>
-              <StartStoryButton characterSlug={character.slug} label={`Play as ${character.name}`} />
-            </div>
+            </article>
           ))}
         </div>
       </main>

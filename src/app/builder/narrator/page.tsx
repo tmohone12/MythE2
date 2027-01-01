@@ -12,7 +12,7 @@ export default async function NarratorSettingsPage() {
   const usingStandIn = settings.active === "standin";
 
   return (
-    <main className="page">
+    <main className="page narrow">
       <p className="builder-banner">World builder</p>
       <h1>Narrator</h1>
       <p className="lede">

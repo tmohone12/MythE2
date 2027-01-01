@@ -20,7 +20,7 @@ export default async function PlacePage({
 
   return (
     <PlayerShell>
-      <main className="page">
+      <main className="page narrow">
         <p className="kicker">Place</p>
         <h1>{page.name}</h1>
         <p className="prose narration">{page.explanation}</p>
@@ -29,9 +29,9 @@ export default async function PlacePage({
         {page.referencedBy.length > 0 ? (
           <>
             <h2>Tied to this place</h2>
-            <div className="list">
+            <div className="card-grid">
               {page.referencedBy.map((item) => (
-                <Link key={item.slug} href={item.href}>
+                <Link key={item.slug} className="card" href={item.href}>
                   <strong>{item.name}</strong>
                   <span>{item.typeName}</span>
                 </Link>

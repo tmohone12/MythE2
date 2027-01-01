@@ -23,7 +23,7 @@ export default async function CharacterPage({
 
   return (
     <PlayerShell>
-      <main className="page">
+      <main className="page narrow">
         <p className="kicker">Character</p>
         <h1>{page.name}</h1>
         <p className="meta">

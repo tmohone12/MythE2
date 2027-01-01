@@ -13,7 +13,11 @@ function firstSentence(text: string): string {
   return (match?.[0] ?? text).trim();
 }
 
-export function writeStandInReply(context: NarratorContext, playerText: string | null): string {
+export function writeStandInReply(
+  context: NarratorContext,
+  playerText: string | null,
+  options: { retry?: boolean; continued?: boolean } = {},
+): string {
   const place = context.place?.name ?? context.worldName;
   const placeText = context.place?.explanation ?? context.worldSummary;
   const culture = definition(context, "Culture");
@@ -22,7 +26,7 @@ export function writeStandInReply(context: NarratorContext, playerText: string |
   const god = definition(context, "Gods") || definition(context, "God");
   const neighbor = context.nearby[0];
 
-  if (!playerText) {
+  if (!playerText && !options.continued) {
     const spoken = neighbor
       ? `${neighbor.name} looks up. "You came down from the high halls. Say what you came to do."`
       : `A voice from the edge of the ${place} calls, "Name yourself, traveler."`;
@@ -36,7 +40,25 @@ export function writeStandInReply(context: NarratorContext, playerText: string |
       .join("\n\n");
   }
 
-  const action = playerText.trim();
+  if (options.continued) {
+    const reply = neighbor
+      ? `${neighbor.name} waits, then says, "The ${place} does not stand still. What will you do?"`
+      : `The ${place} keeps moving. Someone nearby asks, "And then?"`;
+    return [`A little time passes in ${place}.`, reply].join("\n\n");
+  }
+
+  const action = (playerText ?? "").trim();
+  if (options.retry) {
+    const reply = neighbor
+      ? `${neighbor.name} answers another way, "Try that again, and the ${place} may answer differently."`
+      : `Someone nearby says, "That was one path. Choose again."`;
+    return [
+      `${context.character.name} takes the moment a second way: ${action}`,
+      `The air in ${place} shifts. ${firstSentence(context.character.bio)}`,
+      reply,
+    ].join("\n\n");
+  }
+
   const reply = neighbor
     ? `${neighbor.name} answers, "I heard you. The ${place} will remember what you choose."`
     : `Someone nearby says, "Then do it, and let the ${place} judge the rest."`;
@@ -51,8 +73,9 @@ export function writeStandInReply(context: NarratorContext, playerText: string |
 export async function* streamStandInReply(
   context: NarratorContext,
   playerText: string | null,
+  options: { retry?: boolean; continued?: boolean } = {},
 ): AsyncGenerator<string> {
-  const full = writeStandInReply(context, playerText);
+  const full = writeStandInReply(context, playerText, options);
   const parts = full.split(/(\s+)/);
   for (const part of parts) {
     yield part;
