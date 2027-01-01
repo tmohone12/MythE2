@@ -7,6 +7,7 @@ import { getFile, getType } from "@/world/lookup";
 import type { World } from "@/world/types";
 import { personaLeaksOtherPrivate } from "@/world/persona";
 import { validateFileValues, WorldError } from "@/world/validate";
+import { ART_PRESETS } from "@/image/art-direction";
 import { issue } from "./issues";
 import {
   FACTION_TYPE_ID,
@@ -127,6 +128,21 @@ function checkManifest(world: World, story: unknown, issues: SpecIssue[]): story
         issues.push(issue(`story.rules.situational[${index}]`, "Each situational rule needs id, when, and instruction.", "Describe the situation in when, and the narrator guidance in instruction."));
       }
     });
+  }
+  if (story.artDirection !== undefined) {
+    if (!isRecord(story.artDirection)) {
+      issues.push(issue("story.artDirection", "artDirection must be an object.", "Use { preset, custom, avoid }."));
+    } else {
+      if (typeof story.artDirection.preset !== "string" || !(ART_PRESETS as readonly string[]).includes(story.artDirection.preset)) {
+        issues.push(issue("story.artDirection.preset", "Unknown art direction preset.", "Use painted-classic, ink-and-gold, illuminated-manuscript, quiet-realism, or custom."));
+      }
+      if (story.artDirection.custom !== undefined && typeof story.artDirection.custom !== "string") {
+        issues.push(issue("story.artDirection.custom", "custom must be text.", "Add extra painted direction, or leave it empty."));
+      }
+      if (story.artDirection.avoid !== undefined && typeof story.artDirection.avoid !== "string") {
+        issues.push(issue("story.artDirection.avoid", "avoid must be text.", "List things the image should not include."));
+      }
+    }
   }
   if (!Array.isArray(story.factionIds) || story.factionIds.some((id) => typeof id !== "string")) {
     issues.push(issue("story.factionIds", "factionIds must be a list of file ids.", "Leave this empty until factions exist. When you add a faction, create a world file and list its id here."));

@@ -11,6 +11,10 @@ function entity(snapshot: EngineSnapshot, id: string) {
 function campaign(snapshot: EngineSnapshot, id: string) {
   const found = snapshot.campaigns.find((item) => item.id === id);
   if (!found) throw new EngineError("That campaign does not exist.");
+  found.simSeed ||= found.id;
+  found.factions ??= {};
+  found.worldEvents ??= [];
+  found.simTicks ??= [];
   return found;
 }
 
@@ -62,6 +66,42 @@ export function validateChange(snapshot: EngineSnapshot, campaignId: string, cha
     }
     return;
   }
+  if (change.kind === "set_faction_state") {
+    const faction = entity(snapshot, change.factionId);
+    if (faction.typeId !== "type-faction") throw new EngineError("Faction state needs a faction record.");
+    if (!Number.isInteger(change.stock) || change.stock < 0) throw new EngineError("Faction stock must be a whole number.");
+    if (!Number.isInteger(change.pressureLevel) || change.pressureLevel < 0) {
+      throw new EngineError("Faction pressure must be a whole number.");
+    }
+    return;
+  }
+  if (change.kind === "world_event") {
+    if (!change.eventId.trim() || !change.causeTurnId.trim() || !change.candidateId.trim()) {
+      throw new EngineError("A world event needs stable ids.");
+    }
+    if (!change.summary.trim()) throw new EngineError("A world event needs a summary.");
+    if (change.placeId) {
+      const place = entity(snapshot, change.placeId);
+      const placeType = snapshot.types.find((item) => item.id === place.typeId);
+      if (placeType?.designation !== "place") throw new EngineError("A world event needs a real place.");
+    }
+    for (const factionId of change.factionIds) {
+      const faction = entity(snapshot, factionId);
+      if (faction.typeId !== "type-faction") throw new EngineError("A world event must name real factions.");
+    }
+    if (current.worldEvents.some((item) => item.id === change.eventId)) {
+      throw new EngineError("That world event is already recorded.");
+    }
+    return;
+  }
+  if (change.kind === "record_sim_tick") {
+    if (!change.tick?.id || !change.tick.causeTurnId) throw new EngineError("A sim tick needs stable ids.");
+    if (current.simTicks.some((item) => item.id === change.tick.id)) {
+      throw new EngineError("That sim tick is already recorded.");
+    }
+    return;
+  }
+  if (change.kind !== "set_knowledge") throw new EngineError("Unsupported change.");
   entity(snapshot, change.holderId);
   if (change.subjectId) entity(snapshot, change.subjectId);
   if (!change.statement.trim()) throw new EngineError("Knowledge needs a statement.");
@@ -104,6 +144,38 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
     if (typeof change.lore === "string") target.lore = change.lore;
     return;
   }
+  if (change.kind === "set_faction_state") {
+    current.factions[change.factionId] = {
+      ...(current.factions[change.factionId] ?? {
+        id: change.factionId,
+        pressureThreshold: 1,
+        pressureKind: "pressure",
+      }),
+      id: change.factionId,
+      stock: change.stock,
+      pressureLevel: change.pressureLevel,
+      fired: change.fired,
+    };
+    return;
+  }
+  if (change.kind === "world_event") {
+    current.worldEvents.push({
+      id: change.eventId,
+      causeTurnId: change.causeTurnId,
+      candidateId: change.candidateId,
+      day: change.day,
+      factionIds: [...change.factionIds],
+      placeId: change.placeId,
+      summary: change.summary.trim(),
+      flavor: change.flavor.trim(),
+      secret: change.secret,
+    });
+    return;
+  }
+  if (change.kind === "record_sim_tick") {
+    current.simTicks.push(structuredClone(change.tick));
+    return;
+  }
   const existing = snapshot.knowledge.find(
     (item) => item.campaignId === campaignId && item.holderId === change.holderId &&
       item.statement === change.statement.trim(),
@@ -137,6 +209,7 @@ export function commitProposal(
   snapshot: EngineSnapshot,
   turns: TurnRecord[],
   proposal: TurnProposal,
+  eventIdFor?: (index: number, change: ProposedChange) => string,
 ): { result: TurnResult; events: LedgerEvent[]; snapshot: EngineSnapshot; turns: TurnRecord[] } {
   const existing = findCommittedTurn(turns, proposal.idempotencyKey);
   if (existing) {
@@ -151,8 +224,8 @@ export function commitProposal(
   const next = structuredClone(snapshot);
   const createdAt = new Date().toISOString();
   const events: LedgerEvent[] = [];
-  for (const change of proposal.changes) {
-    const eventId = newId("evt");
+  for (const [index, change] of proposal.changes.entries()) {
+    const eventId = eventIdFor?.(index, change) ?? newId("evt");
     applyChange(next, proposal.campaignId, change, eventId);
     validateSnapshot(next);
     events.push({

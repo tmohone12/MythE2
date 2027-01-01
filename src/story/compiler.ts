@@ -1,4 +1,5 @@
 import { knowledgeFor } from "@/engine/knowledge";
+import { knownDevelopments } from "@/engine/rumors";
 import { EngineError, type Entity, type KnowledgeRecord } from "@/engine/types";
 import type { EngineRecord } from "@/engine/types";
 import { completeSentences, loreSummary } from "./text";
@@ -19,6 +20,7 @@ export const PROMPT_SECTION_ORDER = [
   "npcs",
   "lore",
   "beliefs",
+  "developments",
   "story",
   "dialogue",
   "memories",
@@ -44,7 +46,7 @@ export interface CompiledScene {
   omittedDetails: string[];
   participants: string[];
   locationId: string;
-  sections: Record<"world" | "scene" | "player" | "npcs" | "lore" | "beliefs", string>;
+  sections: Record<"world" | "scene" | "player" | "npcs" | "lore" | "beliefs" | "developments", string>;
   identities: { name: string; id: string }[];
 }
 
@@ -92,6 +94,12 @@ function mentions(text: string, name: string): boolean {
   const target = name.trim();
   if (target.length < 3) return false;
   return new RegExp(`(^|[^a-zA-Z0-9])${escapeRegex(target)}([^a-zA-Z0-9]|$)`, "i").test(text);
+}
+
+function mentionsPerson(text: string, name: string): boolean {
+  if (mentions(text, name)) return true;
+  const first = name.trim().split(/\s+/)[0] ?? "";
+  return first.length >= 3 && mentions(text, first);
 }
 
 function queryScore(text: string, queryTokens: Set<string>, phrase: string): number {
@@ -253,6 +261,14 @@ export function compileScene(
     return last >= 0 ? (events.length + 1) * 1000 + last * 10 + index : index;
   };
 
+  // Viewpoint is the player plus any present character named in the query.
+  // Player beliefs stay scoped to the player. Developments use the wider viewpoint.
+  const viewpointIds = [
+    actorId,
+    ...participantEntities
+      .filter((item) => item.id !== actorId && mentionsPerson(query, item.name))
+      .map((item) => item.id),
+  ];
   const seenKnowledge = new Set<string>();
   const visibleKnowledge = knowledgeFor(snapshot, campaignId, actorId).filter((item) => {
     if (!item.statement || !item.statement.trim()) return false;
@@ -471,6 +487,7 @@ export function compileScene(
     beliefs: beliefLines.length
       ? [`## ${actor.name}'s beliefs`, "These may be false. They are not world truth. Other characters' private knowledge is excluded here.", ...beliefLines].join("\n")
       : "",
+    developments: "",
   };
 
   const layers: CompiledLayers = {
@@ -482,7 +499,14 @@ export function compileScene(
     npcs: sections.npcs,
   };
 
-  const prompt = [sections.world, sections.scene, sections.player, sections.npcs, sections.lore, sections.beliefs]
+  const developments = knownDevelopments(snapshot, campaignId, viewpointIds).slice(-4);
+  const developmentLines = developments.map((event) => `- Day ${event.day}: ${completeSentences(event.flavor || event.summary, 240)}`);
+  for (const event of developments) sources.add(event.id);
+  sections.developments = developmentLines.length
+    ? ["## World developments", "Known to the people in this scene. Unknown secrets stay out.", ...developmentLines].join("\n")
+    : "";
+
+  const prompt = [sections.world, sections.scene, sections.player, sections.npcs, sections.lore, sections.beliefs, sections.developments]
     .filter(Boolean)
     .join("\n\n");
 

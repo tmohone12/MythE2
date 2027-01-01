@@ -79,6 +79,25 @@ export function validateSnapshot(snapshot: EngineSnapshot): void {
         throw new EngineError("A campaign resource belongs to a missing record.");
       }
     }
+    campaign.simSeed ||= campaign.id;
+    campaign.factions ??= {};
+    campaign.worldEvents ??= [];
+    campaign.simTicks ??= [];
+    for (const [factionId, runtime] of Object.entries(campaign.factions)) {
+      const faction = entityById(snapshot, factionId);
+      if (!faction || faction.typeId !== "type-faction") {
+        throw new EngineError("Campaign faction state points at a missing faction.");
+      }
+      if (!Number.isInteger(runtime.pressureLevel) || runtime.pressureLevel < 0) {
+        throw new EngineError("Faction pressure must be a whole number.");
+      }
+    }
+    for (const event of campaign.worldEvents) {
+      if (!event.id.trim() || !event.causeTurnId.trim()) throw new EngineError("A world event needs stable ids.");
+      if (event.placeId && entityById(snapshot, event.placeId)?.typeId !== "type-place") {
+        throw new EngineError("A world event points at a missing place.");
+      }
+    }
   }
 
   for (const scene of snapshot.scenes) {

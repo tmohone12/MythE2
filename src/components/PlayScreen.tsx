@@ -7,6 +7,7 @@ import type { SceneView, StoryMessage } from "@/storage/types";
 import { formatPlayerAction, parseComposerCommand, type ActionMode } from "@/story/actions";
 import { newId } from "@/world/ids";
 import { StoryText } from "./StoryText";
+import { PortraitPanel } from "./PortraitPanel";
 
 const PLACEHOLDERS: Record<ActionMode, string> = {
   do: "What do you do?",
@@ -217,12 +218,19 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
             <Link href="/builder" onClick={() => setMenuOpen(false)}>
               Builder
             </Link>
+            <Link href="/builder/story" onClick={() => setMenuOpen(false)}>
+              Story look
+            </Link>
           </div>
         ) : null}
       </header>
 
       <main className="play-page">
         <div className="play-log">
+          <details className="scene-art">
+            <summary className="note">Scene image</summary>
+            <PortraitPanel entityId={story.id} kind="scene" storyId={story.id} title={story.character_name} />
+          </details>
           {shown.map((message) =>
             message.role === "player" ? (
               <p
@@ -249,7 +257,16 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
               {receipt.omittedDetails?.length ? <p>Omitted: {receipt.omittedDetails.join(", ")}</p> : null}
               <p>Proposed: {receipt.proposed.map(change => change.kind).join(", ") || "None"}</p>
               <p>Committed: {latest.events.map(event => `${event.kind} (${event.id})`).join(", ") || "No changes"}</p>
+              {latest.events.filter(event => event.kind === "record_sim_tick").map(event => {
+                const tick = (event.payload as { tick?: { candidates?: { id: string }[]; director?: { candidateIds?: string[]; why?: string; source?: string }; dice?: { label: string; result: number }[]; committedEventIds?: string[] } }).tick;
+                return tick ? (
+                  <p key={event.id}>
+                    World clock: {tick.candidates?.length ?? 0} candidates · dice {(tick.dice ?? []).map(item => `${item.label}=${item.result}`).join(", ") || "none"} · director {tick.director?.source ?? "none"} picked {(tick.director?.candidateIds ?? []).join(", ") || "nothing"} ({tick.director?.why ?? "no reason"}) · committed {(tick.committedEventIds ?? []).join(", ") || "none"}
+                  </p>
+                ) : null;
+              })}
               <p>Do: pay 2 marks to Lysara Vael · go to The Glass Harbor · wait 1 day</p>
+              <p><a href={`/api/world-clock?storyId=${story.id}`}>World clock inspect</a></p>
             </details>
           ) : null}
           <div ref={bottom} />

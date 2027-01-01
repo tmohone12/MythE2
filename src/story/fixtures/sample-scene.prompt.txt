@@ -68,6 +68,7 @@ Private direction (use for how they act; never narrate this secret or give it to
 - Definition: Vhael the Unbound Flame (God). Domain: Fire, dragons, oaths of blood. Vhael is the High Valyrian dragon-god of unbound flame, courage, and blood oaths.
 - Definition: Valyrian (Race). Valyrians are a dragonfire people who treat lineage, memory, and endurance as public virtues.
 - Relation: House Vael (House). Motto: The fire remembers.; Seat: Emberhold; Culture: High Valyrian. House Vael is a High Valyrian dragonblood house seated at Emberhold.
+- Relation: House Vael (Faction). Holdings: Emberhold; Members: Aurion, Lysara Vael; Rivals: Harbor Compact; Resource: marks; Stock: 40; Pressure: debt; Pressure level: 2; Pressure threshold: 5. House Vael is the High Valyrian power seated at Emberhold. Its forges, marriages, and remembered slights shape who may tax the river road.
 - Relation: Emberglass blade (Item). The Emberglass blade is a High Valyrian sword whose edge still holds forge-light.
 
 ## Player beliefs

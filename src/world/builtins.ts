@@ -1,3 +1,4 @@
+import { FACTION_TYPE } from "./factions";
 import type { FileType } from "./types";
 
 export const TYPE_CHARACTER = "type-character";
@@ -6,6 +7,7 @@ export const TYPE_CULTURE = "type-culture";
 export const TYPE_GOD = "type-god";
 export const TYPE_PLACE = "type-place";
 export const TYPE_ITEM = "type-item";
+export { TYPE_FACTION } from "./factions";
 
 export const BUILTIN_TYPES: FileType[] = [
   {
@@ -24,6 +26,14 @@ export const BUILTIN_TYPES: FileType[] = [
         role: "appearance",
         required: true,
       },
+      { key: "age", label: "Age", kind: "text" },
+      { key: "build", label: "Build", kind: "text" },
+      { key: "face", label: "Face", kind: "text" },
+      { key: "hair", label: "Hair", kind: "text" },
+      { key: "eyes", label: "Eyes", kind: "text" },
+      { key: "skin", label: "Skin", kind: "text" },
+      { key: "clothing", label: "Clothing", kind: "text" },
+      { key: "marks", label: "Distinguishing marks", kind: "text" },
       {
         key: "race",
         label: "Race",
@@ -154,4 +164,5 @@ export const BUILTIN_TYPES: FileType[] = [
       { key: "summary", label: "Summary", kind: "longtext" },
     ],
   },
+  FACTION_TYPE,
 ];

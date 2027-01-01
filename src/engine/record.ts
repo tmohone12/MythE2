@@ -33,8 +33,12 @@ export function emptyRecord(snapshot = createSampleEngine()): EngineRecord {
   };
 }
 
-export function commitRecord(record: EngineRecord, proposal: TurnProposal): { record: EngineRecord; result: TurnResult } {
-  const committed = commitProposal(record.snapshot, record.turns, proposal);
+export function commitRecord(
+  record: EngineRecord,
+  proposal: TurnProposal,
+  eventIdFor?: (index: number, change: import("./types").ProposedChange) => string,
+): { record: EngineRecord; result: TurnResult } {
+  const committed = commitProposal(record.snapshot, record.turns, proposal, eventIdFor);
   if (committed.result.replayed) {
     return { record, result: committed.result };
   }

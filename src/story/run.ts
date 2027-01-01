@@ -95,10 +95,10 @@ export async function runScene(
   const character = getFile(world, input.characterId) ?? getFileBySlug(world, input.characterSlug);
   if (!character || character.id !== input.characterId) throw new NarratorError("Story character not found.");
   const actor = character.id;
+  const retry = kind === "retry";
   const before = restoreScene(world, storyId, actor, input.placeId, journal, input.initial);
   const campaignId = before.snapshot.campaigns[0].id;
   const gm = createGM(before, campaignId, actor);
-  const retry = kind === "retry";
   const previous = retry ? journal.at(-1) : undefined;
   const action = kind === "turn" ? cleanPlayerText(input.playerText) : "";
   const mode = cleanActionMode(input.mode);

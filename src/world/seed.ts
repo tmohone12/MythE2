@@ -1,4 +1,4 @@
-import { BUILTIN_TYPES, TYPE_CHARACTER, TYPE_CULTURE, TYPE_GOD, TYPE_ITEM, TYPE_PLACE, TYPE_RACE } from "./builtins";
+import { BUILTIN_TYPES, TYPE_CHARACTER, TYPE_CULTURE, TYPE_FACTION, TYPE_GOD, TYPE_ITEM, TYPE_PLACE, TYPE_RACE } from "./builtins";
 import type { FileType, World, WorldFile } from "./types";
 
 export const SAMPLE_WORLD_ID = "sample";
@@ -54,7 +54,10 @@ export function createSampleWorld(): World {
       "A narrow sea of black cliffs, dragon-forges, and river harbors. Old bloodlines keep their gods, and every character carries those shared truths with them.",
     types: [...BUILTIN_TYPES.map(type => {
       const copy = structuredClone(type);
-      if (type.id === TYPE_CHARACTER) copy.fields.push({key:"house", label:"House", kind:"reference", targetTypeId:TYPE_HOUSE});
+      if (type.id === TYPE_CHARACTER) {
+        copy.fields.push({key:"house", label:"House", kind:"reference", targetTypeId:TYPE_HOUSE});
+        copy.fields.push({key:"faction", label:"Faction", kind:"reference", targetTypeId:TYPE_FACTION});
+      }
       return copy;
     }), structuredClone(HOUSE_TYPE)],
     files: [
@@ -152,10 +155,19 @@ export function createSampleWorld(): World {
         bio: "Aurion is a dragonblood heir of House Vael, raised in the halls of Emberhold and sent down the coast to learn whether High Valyrian pride can survive among people who do not kneel to it. He speaks carefully, keeps his temper like a sheathed blade, and treats every promise as a thing the fire will remember.",
         appearance:
           "Tall and spare, with silver-gold hair bound at the nape and violet eyes that catch forge-light. He wears black travel leathers worked with a thin gold thread, and the Emberglass blade at his hip.",
+        age: "Twenty-two",
+        build: "Tall and spare",
+        face: "Fine-boned, composed, a quiet mouth",
+        hair: "Silver-gold, bound at the nape",
+        eyes: "Violet",
+        skin: "Pale with forge-warm undertone",
+        clothing: "Black travel leathers worked with thin gold thread, Emberglass blade at the hip",
+        marks: "A small burn-scar on the left wrist",
         race: "race-valyrian",
         culture: "culture-high-valyrian",
         gods: ["god-vhael"],
         house: "house-vael",
+        faction: "faction-vael",
         home: "place-emberhold",
         persona: "Proud, careful, and slow to anger. He treats courtesy as armor and watches more than he boasts.",
         voice: "Formal and measured. He avoids slang and keeps a High Valyrian cadence. Sample: \"A promise is not a courtesy. It is a debt the fire keeps.\"",
@@ -172,10 +184,19 @@ export function createSampleWorld(): World {
         bio: "Lysara is Aurion's cousin and the sharper politician of House Vael. She keeps the family's alliances, reads every slight, and believes the coast can be ruled by marriage and memory as surely as by dragons.",
         appearance:
           "She is poised and pale, silver hair coiled with gold pins, dressed in deep red that looks almost black until she turns toward a lamp.",
+        age: "Twenty-four",
+        build: "Slender and poised",
+        face: "Pale, watchful, a precise smile",
+        hair: "Silver, coiled with gold pins",
+        eyes: "Violet",
+        skin: "Pale",
+        clothing: "Deep red that looks almost black until lamplight",
+        marks: "Gold signet of House Vael",
         race: "race-valyrian",
         culture: "culture-high-valyrian",
         gods: ["god-vhael"],
         house: "house-vael",
+        faction: "faction-vael",
         home: "place-emberhold",
         persona: "Sharp, political, and quick to read a slight. Warmth is chosen, never automatic.",
         voice: "Precise, courtly, and a little dry. Sample: \"Memory is cheaper than dragons, cousin, and it lasts longer.\"",
@@ -192,9 +213,18 @@ export function createSampleWorld(): World {
         bio: "Maera pilots river barges into the Glass Harbor and settles Compact disputes when the guild masters are slow. She has little patience for high blood and a long memory for anyone who pays a fair tide-price.",
         appearance:
           "Compact and sun-dark, hair cropped short, a green harbor coat patched at the elbows, and a tide compass on a cord at her throat.",
+        age: "Thirty-one",
+        build: "Compact and sure-footed",
+        face: "Sun-dark, frank, weather at the eyes",
+        hair: "Dark, cropped short",
+        eyes: "Brown",
+        skin: "Sun-dark",
+        clothing: "Green harbor coat patched at the elbows, tide compass on a cord",
+        marks: "Salt-cracked knuckles",
         race: "race-tidefolk",
         culture: "culture-harbor-compact",
         gods: ["god-tides"],
+        faction: "faction-compact",
         home: "place-harbor",
         persona: "Frank, practical, and impatient with high blood. She keeps a long memory for fair dealing.",
         voice: "Plain harbor speech, short sentences, dry humor. Sample: \"Pay the tide-price and we can talk. Cheat it and the river remembers.\"",
@@ -211,6 +241,14 @@ export function createSampleWorld(): World {
         bio: "Bren keeps the Highcairn cairn and speaks for his clan when lowlanders come asking for stone, guides, or oaths. He measures a visitor by whether they will stand in the wind without complaining.",
         appearance:
           "Broad and weathered, dark beard braided with slate beads, a wool cloak pinned with a cairn-stone clasp.",
+        age: "Forty",
+        build: "Broad-shouldered and weathered",
+        face: "Wind-cut, steady, dark beard",
+        hair: "Dark, beard braided with slate beads",
+        eyes: "Gray",
+        skin: "Weathered",
+        clothing: "Wool cloak pinned with a cairn-stone clasp",
+        marks: "Old rope scars on both hands",
         race: "race-stoneborn",
         culture: "culture-cliff-clans",
         gods: ["god-witness"],
@@ -225,6 +263,40 @@ export function createSampleWorld(): World {
         currentGoal: "See whether a visitor will stand in the wind without complaining.",
         disposition: "Toward strangers: cautious. Toward oath-keepers: open.",
         knowledgeBounds: "Knows clan oaths, Highcairn paths, and cairn custom. Does not know Emberhold house bargains.",
+      }),
+      file("faction-vael", "house-vael-power", TYPE_FACTION, "House Vael", {
+        explanation:
+          "House Vael is the High Valyrian power seated at Emberhold. Its forges, marriages, and remembered slights shape who may tax the river road.",
+        goals:
+          "Keep Emberhold's forges lit, collect the harbor levy, and remind the Glass Harbor that dragonblood still rules the coast.",
+        holdings: ["place-emberhold"],
+        members: ["char-aurion", "char-lysara"],
+        rivals: ["faction-compact"],
+        allies: [],
+        resource: "marks",
+        stock: 40,
+        pressure_kind: "debt",
+        pressure_level: 2,
+        pressure_threshold: 5,
+        pressure_note:
+          "The unpaid harbor levy is a private Vael debt. House members treat it as a secret until the Compact forces it into the open.",
+      }),
+      file("faction-compact", "harbor-compact-power", TYPE_FACTION, "Harbor Compact", {
+        explanation:
+          "The Harbor Compact is the Tidefolk authority of the Glass Harbor. Guild masters, pilots, and posted witnesses keep the river mouth open.",
+        goals:
+          "Keep the river harvest moving, refuse a levy the Compact never voted, and make Emberhold pay a fair tide-price.",
+        holdings: ["place-harbor"],
+        members: ["char-maera"],
+        rivals: ["faction-vael"],
+        allies: [],
+        resource: "marks",
+        stock: 18,
+        pressure_kind: "failed_harvest",
+        pressure_level: 1,
+        pressure_threshold: 3,
+        pressure_note:
+          "A failed river harvest has emptied the Compact stores. Dock talk will start as soon as the shortage can no longer be hidden.",
       }),
     ],
   };

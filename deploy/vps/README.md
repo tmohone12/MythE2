@@ -30,6 +30,21 @@ Choose one of these:
 
 `NARRATOR_PROVIDER=auto` uses a compatible key first, then OpenAI, then xAI. If no key is set, the stand-in tells the story.
 
+## Images
+
+Leave image keys blank to keep stand-in portraits. To paint real images:
+
+1. OpenRouter
+   - `IMAGE_PROVIDER=openrouter`
+   - `IMAGE_API_KEY=` or reuse `NARRATOR_API_KEY`
+   - `IMAGE_MODEL=` optional, default `google/gemini-2.5-flash-image`
+2. xAI
+   - `IMAGE_PROVIDER=xai`
+   - `XAI_API_KEY=` your xAI key
+   - `IMAGE_MODEL=` optional, default `grok-imagine-image`
+
+`IMAGE_PROVIDER=auto` uses OpenRouter if a key is present, then xAI, then the stand-in.
+
 After editing `.env`, rebuild or restart the app so it picks up the new values:
 
 ```bash

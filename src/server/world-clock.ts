@@ -1,0 +1,75 @@
+import { pendingClockCause, evaluateClock, commitClockChanges } from "@/engine/world-clock";
+import { clockAlreadyCommitted, restoreScene, stageClock } from "@/story/journal";
+import { directPlot } from "@/story/plot-director";
+import { buildArchive } from "@/story/archive";
+import { loadCampaign, saveWorldClock } from "@/storage/story-files";
+import { loadWorld, settings, vault, view } from "./vault";
+import { fileId } from "@/storage/story-files";
+import type { ChatTurn } from "@/story/providers";
+
+export async function inspectWorldClock(storyId: string) {
+  return vault(async (tx) => {
+    const current = await loadCampaign(tx, fileId(storyId));
+    if (!current) throw new Error("Unknown story.");
+    const world = await loadWorld(tx);
+    const journal = current.scene.story.journal ?? [];
+    const record = restoreScene(world, storyId, current.scene.story.character_id, current.scene.story.place_id, journal, current.initial);
+    const campaign = record.snapshot.campaigns[0];
+    return {
+      storyId,
+      day: campaign.calendarDay,
+      pending: pendingClockCause(record),
+      factions: campaign.factions,
+      events: campaign.worldEvents,
+      ticks: campaign.simTicks,
+    };
+  });
+}
+
+export async function advanceWorldClock(
+  storyId: string,
+  generate?: (chat: ChatTurn[]) => Promise<string>,
+) {
+  const read = await vault(async (tx) => {
+    const current = await loadCampaign(tx, fileId(storyId));
+    if (!current) throw new Error("Unknown story.");
+    const world = await loadWorld(tx);
+    const journal = current.scene.story.journal ?? [];
+    const record = restoreScene(world, storyId, current.scene.story.character_id, current.scene.story.place_id, journal, current.initial);
+    return { current, world, journal, record, narrator: await settings(tx) };
+  });
+  const last = read.journal.at(-1);
+  if (!last || clockAlreadyCommitted(last)) {
+    return read.current ? view(read.current) : null;
+  }
+  const pending = pendingClockCause(read.record);
+  if (!pending || pending.causeTurnId !== last.turn.id) {
+    return view(read.current);
+  }
+
+  const campaignId = read.record.snapshot.campaigns[0].id;
+  const plan = evaluateClock(read.record, campaignId, pending.causeTurnId, pending.days);
+  const archive = buildArchive(storyId, read.current.scene.story.character_id, read.journal, read.current.scene.messages);
+  const arcText = archive.arcs.slice(-2).map((arc) => JSON.stringify(arc)).join("\n");
+  const decision = await directPlot({
+    shortlist: plan.shortlist,
+    arcText,
+    provider: read.narrator.provider,
+    keys: read.narrator.keys,
+    generate,
+  });
+  const committed = commitClockChanges(plan, decision, read.record, campaignId);
+  const staged = stageClock(read.record, last, committed.changes);
+  if (staged.replayed) return view(read.current);
+
+  return vault(async (tx) => {
+    const latest = await loadCampaign(tx, fileId(storyId));
+    if (!latest) throw new Error("Unknown story.");
+    const saved = await saveWorldClock(tx, read.world, {
+      ...latest.scene.story,
+      updated_at: new Date().toISOString(),
+      journal: latest.scene.story.journal,
+    }, latest.scene.messages, staged.entry);
+    return view(saved);
+  });
+}

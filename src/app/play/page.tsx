@@ -8,7 +8,7 @@ import { textValue } from "@/world/lookup";
 import { charactersIn } from "@/world/resolve";
 
 export default function PlayHomePage() {
-  const { world, stories } = useAppData();
+  const { world, stories, ready } = useAppData();
   const characters = charactersIn(world);
 
   return (
@@ -17,22 +17,23 @@ export default function PlayHomePage() {
         <p className="kicker">Stories</p>
         <h1>Begin a story</h1>
         <p className="lede">Choose who you are. The narrator reads this world and answers what you do.</p>
+        {!ready ? <p className="loading-state">Opening stories…</p> : null}
 
+        <h2>Saved stories</h2>
         {stories.length > 0 ? (
-          <>
-            <h2>Saved stories</h2>
-            <div className="card-grid">
-              {stories.map((story) => (
-                <Link key={story.id} className="card" href={`/play/${story.id}`}>
-                  <strong>{story.character_name}</strong>
-                  <span>Resume this story</span>
-                </Link>
-              ))}
-            </div>
-          </>
-        ) : null}
+          <div className="card-grid">
+            {stories.map((story) => (
+              <Link key={story.id} className="card story-card" href={`/play/${story.id}`}>
+                <strong>{story.character_name}</strong>
+                <span>Resume · {new Date(story.updated_at).toLocaleString()}</span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="empty-state">Nothing to resume yet.</p>
+        )}
 
-        <h2>Characters</h2>
+        <h2>Play as</h2>
         <div className="card-grid">
           {characters.map((character) => (
             <article key={character.id} className="card">

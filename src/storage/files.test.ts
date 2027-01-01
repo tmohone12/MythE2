@@ -47,16 +47,16 @@ it("archives a promise on departure and drops the closed chapter on undo", async
   }, async () => revision === 2 ? "Lysara pledges the amber key." : "The sky darkens.");
   await send(1,"open");
   const promise = await send(2,"continue");
-  await send(3,"turn","go to The Glass Harbor");
+  const traveled = await send(3,"turn","go to The Glass Harbor");
   const memory = (file:string) => readFile(join(dir,`stories/demo/memory/${file}.md`),"utf8").catch(()=>"");
   expect(await memory("chapters")).toContain("amber key");
   expect(await memory("chapters")).toContain(promise.latest!.replyId);
   expect(await memory("arcs")).toContain("amber key");
-  await send(4,"undo");
+  await send(traveled.revision,"undo");
   expect(await memory("chapters")).not.toContain("amber key");
   expect(await memory("arcs")).not.toContain("amber key");
-  await send(5,"undo");
-  const scene = await send(6,"turn","go to The Glass Harbor");
+  await send(traveled.revision + 1,"undo");
+  const scene = await send(traveled.revision + 2,"turn","go to The Glass Harbor");
   expect(scene.messages.map(m=>m.content).join(" ")).not.toContain("amber key");
   expect(await memory("chapters")).not.toContain("amber key");
 });
@@ -85,8 +85,8 @@ it("recalls a pledge by concept after travel, never the superseded reply", async
   await playTurn(cmd(1,"open"),async()=>"Lysara made a pledge about the ruby crown.");
   const replacement = await playTurn(cmd(2,"retry"),async()=>"Lysara made a pledge about the amber key.");
   await playTurn(cmd(3,"continue"),async()=>"The gate closed.");
-  await playTurn({...cmd(4,"turn"),mode:"do",text:"go to The Glass Harbor"},async()=>"At sea.");
-  const recalled = await playTurn({...cmd(5,"turn"),mode:"say",text:"What was the oath?"},async chat=>{
+  const traveled = await playTurn({...cmd(4,"turn"),mode:"do",text:"go to The Glass Harbor"},async()=>"At sea.");
+  const recalled = await playTurn({...cmd(traveled.revision,"turn"),mode:"say",text:"What was the oath?"},async chat=>{
     expect(chat[0].content.includes("amber key")).toBe(true);
     expect(JSON.stringify(chat)).not.toContain("ruby crown");
     return "A pause.";
@@ -116,7 +116,7 @@ it("rejects one of two concurrent commits and publishes nothing on a failed gene
   const results = await Promise.all([action("wait 1 day",2,"a"), action("wait 2 days",2,"b")]);
   expect(results.map(item => item.status).sort()).toEqual([200,409]);
   const log = await readFile(join(dir,"stories/demo/turns.jsonl"),"utf8");
-  expect(log.trim().split("\n")).toHaveLength(3);
+  expect(log.trim().split("\n")).toHaveLength(4);
 });
 it("does not publish a world edit that would break saved inventory or relationships", async () => {
   const world = (await (await store(request({op:"loadWorld"}))).json()).world;

@@ -1,6 +1,7 @@
 import { getType } from "@/world/lookup";
 import type { World } from "@/world/types";
 import { GM_INSTRUCTIONS } from "@/story/gm-tools";
+import { defaultArtDirection, normalizeArtDirection } from "@/image/art-direction";
 import type { VaultTx } from "@/storage/transaction";
 import { json } from "@/storage/story-files";
 import {
@@ -44,6 +45,7 @@ export function defaultManifest(world: World): StoryManifest {
     contentStyle: "Close, grounded, and restrained.",
     rules: emptyRules(),
     factionIds,
+    artDirection: defaultArtDirection(),
     start,
   };
 }
@@ -64,6 +66,7 @@ export function parseManifest(raw: unknown): StoryManifest {
     pov: typeof story.pov === "string" ? story.pov : "",
     tense: typeof story.tense === "string" ? story.tense : "",
     contentStyle: typeof story.contentStyle === "string" ? story.contentStyle : "",
+    artDirection: normalizeArtDirection(story.artDirection),
   };
 }
 

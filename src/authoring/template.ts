@@ -39,6 +39,7 @@ export function storyTemplate(name: StoryTemplateName): StoryPackage {
         pov: "second person, from the player character's viewpoint",
         tense: "present",
         contentStyle: "Close, grounded, and restrained. Violence stays consequential, never gleeful.",
+        artDirection: { preset: "painted-classic", custom: "", avoid: "text, letters, watermark, logo, extra fingers, deformed hands, modern clothing, photograph, blurry, low quality, cropped head" },
       },
     };
   }
@@ -114,6 +115,7 @@ function blankTemplate(): StoryPackage {
       contentStyle: "Close, grounded, and restrained.",
       rules: { principles: [], situational: [] },
       factionIds: [],
+      artDirection: { preset: "painted-classic", custom: "", avoid: "text, letters, watermark, logo, extra fingers, deformed hands, modern clothing, photograph, blurry, low quality, cropped head" },
       start: {
         playerCharacterId: "char-player",
         locationId: "place-start",

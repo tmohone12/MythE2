@@ -53,6 +53,7 @@ it("assembles a single GM request with scoped evidence, bounded history and no s
   expect(system).toContain("## This turn");
   expect(system.split("## Player beliefs")[1] ?? "").not.toContain("promised to the Harbor Compact");
   expect(system).toContain("She promised the Emberglass blade to the Harbor Compact");
+  expect(system).not.toContain("The tide pays.");
   expect(chats[0].at(-1)?.content).toContain("harbor bell");
   expect(answer.entry.receipt?.historyIds.length).toBeLessThan(history.length);
   expect(answer.entry.events).toEqual([]);

@@ -8,6 +8,7 @@ import { catalog, fileId, loadCampaign, saveSceneFiles } from "@/storage/story-f
 import { SceneConflictError } from "@/storage/scene";
 import { createFile, createType, updateFile, type TypeFieldInput } from "@/world/ops";
 import { getFile, getType } from "@/world/lookup";
+import { ensureAppearanceFields } from "@/world/appearance";
 import { ensurePersonaFields } from "@/world/persona";
 import { newId, uniqueSlug } from "@/world/ids";
 import { normalizeValues, validateFileValues, WorldError } from "@/world/validate";
@@ -50,7 +51,7 @@ async function requireWorld(tx: VaultTx): Promise<World> {
       },
     ]);
   }
-  return ensurePersonaFields(world);
+  return ensurePersonaFields(ensureAppearanceFields(world));
 }
 
 async function currentPackage(tx: VaultTx): Promise<StoryPackage> {

@@ -48,11 +48,17 @@ export default function PlayStoryPage({ params }: { params: Promise<{ id: string
     );
   }
 
-  if (failed) return <main className="page">Unable to read the story files. Check the vault before continuing.</main>;
+  if (failed) {
+    return (
+      <main className="page">
+        <p className="error-state">Unable to read the story files. Check the vault before continuing.</p>
+      </main>
+    );
+  }
   if (!scene) {
     return (
       <main className="page">
-        <p className="note">Opening the story…</p>
+        <p className="loading-state">Opening the story…</p>
       </main>
     );
   }
