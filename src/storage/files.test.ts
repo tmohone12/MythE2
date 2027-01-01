@@ -10,7 +10,7 @@ let dir: string;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "mythe2-play-"));
   vi.stubEnv("MYTHE2_DATA_DIR", dir);
-  for (const key of ["GOOGLE", "GEMINI", "OPENAI", "XAI", "ANTHROPIC"]) vi.stubEnv(`${key}_API_KEY`, "");
+  for (const key of ["GOOGLE", "GEMINI", "OPENAI", "XAI", "ANTHROPIC", "OPENROUTER", "NANOGPT"]) vi.stubEnv(`${key}_API_KEY`, "");
   vi.stubEnv("NARRATOR_API_KEY", "");
   vi.stubEnv("NARRATOR_BASE_URL", "");
   vi.stubEnv("NARRATOR_MODEL", "");

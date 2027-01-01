@@ -258,7 +258,7 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
           {receipt && latest && !busy ? (
             <details className="turn-receipt">
               <summary>Day {receipt.day} · {placePath || world.files.find(file => file.id === placeId)?.name} · {receipt.marks} marks · Inspect turn</summary>
-              <p>{receipt.model} · {receipt.version} · {receipt.calls} model calls · {receipt.elapsedMs} ms</p>
+              <p>{receipt.version} · {receipt.calls} model calls · {receipt.elapsedMs} ms</p>
               <p>Tools: {receipt.tools.join(", ") || "None"} · {receipt.historyIds.length} recent messages</p>
               <p>Sources: {receipt.sources.join(", ") || "None"} · {receipt.omitted} omitted</p>
               {receipt.omittedDetails?.length ? <p>Omitted: {receipt.omittedDetails.join(", ")}</p> : null}

@@ -56,6 +56,8 @@ export async function advanceWorldClock(
     arcText,
     provider: read.narrator.provider,
     keys: read.narrator.keys,
+    model: read.narrator.model,
+    baseUrl: read.narrator.baseUrl,
     generate,
   });
   const committed = commitClockChanges(plan, decision, read.record, campaignId);

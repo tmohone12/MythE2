@@ -21,9 +21,14 @@ export interface StoryMessage {
 export interface NarratorSave {
   provider: NarratorProviderId;
   keys: NarratorKeys;
+  model?: string;
+  baseUrl?: string;
+  clear?: Partial<Record<keyof NarratorKeys, boolean>>;
   saved?: {
     openai: boolean;
     xai: boolean;
+    openrouter: boolean;
+    nanogpt: boolean;
     compatible: boolean;
     anthropic: boolean;
     google: boolean;
@@ -40,6 +45,8 @@ export interface SceneView {
 export const EMPTY_KEYS: NarratorKeys = {
   openai: "",
   xai: "",
+  openrouter: "",
+  nanogpt: "",
   compatible: "",
   anthropic: "",
   google: "",

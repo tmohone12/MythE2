@@ -20,15 +20,25 @@ Choose one of these:
    - `XAI_API_KEY=` your xAI key
    - `NARRATOR_MODEL=` optional, default `grok-3-mini`
 
-3. OpenAI-compatible, including OpenRouter or Z.ai for GLM
+3. OpenRouter
+   - `NARRATOR_PROVIDER=openrouter`
+   - `OPENROUTER_API_KEY=` or `NARRATOR_API_KEY=`
+   - `NARRATOR_MODEL=` the model name, for example `z-ai/glm-4.7`
+   - A live server may keep `NARRATOR_PROVIDER=compatible` with `NARRATOR_BASE_URL=https://openrouter.ai/api/v1`. Settings will show OpenRouter.
+
+4. NanoGPT
+   - `NARRATOR_PROVIDER=nanogpt`
+   - `NANOGPT_API_KEY=` or `NARRATOR_API_KEY=`
+   - `NARRATOR_MODEL=` the model name
+
+5. Other OpenAI-compatible services, including Z.ai
    - `NARRATOR_PROVIDER=compatible`
    - `NARRATOR_BASE_URL=` the service base URL
    - `NARRATOR_API_KEY=` the service key
    - `NARRATOR_MODEL=` the model name
-   - OpenRouter example: `NARRATOR_BASE_URL=https://openrouter.ai/api/v1` and `NARRATOR_MODEL=z-ai/glm-4.7`
    - Z.ai example: `NARRATOR_BASE_URL=https://api.z.ai/api/paas/v4` and `NARRATOR_MODEL=glm-4.7`
 
-`NARRATOR_PROVIDER=auto` uses a compatible key first, then OpenAI, then xAI. If no key is set, the stand-in tells the story.
+`NARRATOR_PROVIDER=auto` uses an OpenRouter key first, then NanoGPT, then compatible, then OpenAI, then xAI. If no key is set, the stand-in tells the story.
 
 ## Images
 

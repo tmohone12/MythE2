@@ -1,8 +1,24 @@
-import { type LiveProviderId, type NarratorKeys, type NarratorProviderId, NARRATOR_PROVIDERS } from "./provider-choice";
+import {
+  fillKeys,
+  mapCompatibleProvider,
+  NANOGPT_BASE_URL,
+  OPENROUTER_BASE_URL,
+  type LiveProviderId,
+  type NarratorKeys,
+  type NarratorProviderId,
+  NARRATOR_PROVIDERS,
+} from "./provider-choice";
 
 export {
+  fillKeys,
+  isLiveProvider,
+  isNanoGptUrl,
+  isOpenRouterUrl,
   keyFor,
+  mapCompatibleProvider,
+  NANOGPT_BASE_URL,
   NARRATOR_PROVIDERS,
+  OPENROUTER_BASE_URL,
   resolveProvider,
   type LiveProviderId,
   type NarratorKeys,
@@ -37,6 +53,8 @@ export class NarratorError extends Error {
 export const MODELS: Record<LiveProviderId, string> = {
   openai: "gpt-4o-mini",
   xai: "grok-3-mini",
+  openrouter: "",
+  nanogpt: "",
   compatible: "",
   anthropic: "claude-sonnet-4-5",
   google: "gemini-2.5-flash",
@@ -45,6 +63,8 @@ export const MODELS: Record<LiveProviderId, string> = {
 const DEFAULT_BASE_URLS: Partial<Record<LiveProviderId, string>> = {
   openai: "https://api.openai.com/v1",
   xai: "https://api.x.ai/v1",
+  openrouter: OPENROUTER_BASE_URL,
+  nanogpt: NANOGPT_BASE_URL,
 };
 
 export interface LiveTarget {
@@ -54,11 +74,21 @@ export interface LiveTarget {
   baseUrl: string;
 }
 
+export interface NarratorRuntime {
+  model?: string;
+  baseUrl?: string;
+}
+
 export function envKeys(): NarratorKeys {
+  const narratorKey = process.env.NARRATOR_API_KEY?.trim() ?? "";
+  const mapped = mapCompatibleProvider("compatible", envBaseUrl());
+  const envChoice = envProvider();
   return {
     openai: process.env.OPENAI_API_KEY?.trim() ?? "",
     xai: process.env.XAI_API_KEY?.trim() ?? "",
-    compatible: process.env.NARRATOR_API_KEY?.trim() ?? "",
+    openrouter: process.env.OPENROUTER_API_KEY?.trim() || (mapped === "openrouter" || envChoice === "openrouter" ? narratorKey : ""),
+    nanogpt: process.env.NANOGPT_API_KEY?.trim() || (mapped === "nanogpt" || envChoice === "nanogpt" ? narratorKey : ""),
+    compatible: mapped === "compatible" ? narratorKey : "",
     anthropic: process.env.ANTHROPIC_API_KEY?.trim() ?? "",
     google: process.env.GOOGLE_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim() || "",
   };
@@ -78,29 +108,60 @@ export function envBaseUrl(): string {
 }
 
 export function mergeKeys(stored: NarratorKeys, fromEnv: NarratorKeys = envKeys()): NarratorKeys {
+  const keys = fillKeys(stored);
+  const env = fillKeys(fromEnv);
   return {
-    openai: stored.openai || fromEnv.openai,
-    xai: stored.xai || fromEnv.xai,
-    compatible: stored.compatible || fromEnv.compatible,
-    anthropic: stored.anthropic || fromEnv.anthropic,
-    google: stored.google || fromEnv.google,
+    openai: keys.openai || env.openai,
+    xai: keys.xai || env.xai,
+    openrouter: keys.openrouter || env.openrouter,
+    nanogpt: keys.nanogpt || env.nanogpt,
+    compatible: keys.compatible || env.compatible,
+    anthropic: keys.anthropic || env.anthropic,
+    google: keys.google || env.google,
   };
 }
 
-export function chosenProvider(stored: string | undefined): NarratorProviderId {
-  return envProvider() ?? (NARRATOR_PROVIDERS.includes(stored as NarratorProviderId) ? (stored as NarratorProviderId) : "auto");
+export function aliasHostKeys(keys: NarratorKeys, baseUrl: string): NarratorKeys {
+  const next = fillKeys(keys);
+  const mapped = mapCompatibleProvider("compatible", baseUrl);
+  if (mapped === "openrouter" && !next.openrouter) next.openrouter = next.compatible;
+  if (mapped === "nanogpt" && !next.nanogpt) next.nanogpt = next.compatible;
+  return next;
 }
 
-export function liveTarget(provider: LiveProviderId, keys: NarratorKeys): LiveTarget {
-  const key = keys[provider];
-  const model = envModel() || MODELS[provider];
-  const baseUrl = provider === "compatible" ? envBaseUrl() : (DEFAULT_BASE_URLS[provider] ?? "");
+export function chosenProvider(stored: string | undefined, savedBaseUrl = ""): NarratorProviderId {
+  const saved = NARRATOR_PROVIDERS.includes(stored as NarratorProviderId) ? (stored as NarratorProviderId) : "auto";
+  const baseUrl = savedBaseUrl.trim() || envBaseUrl();
+  if (saved !== "auto") return mapCompatibleProvider(saved, baseUrl);
+  const env = envProvider();
+  if (env) return mapCompatibleProvider(env, envBaseUrl() || baseUrl);
+  return "auto";
+}
+
+export function resolvedBaseUrl(provider: LiveProviderId, savedBaseUrl = ""): string {
+  if (provider === "compatible") return savedBaseUrl.trim() || envBaseUrl();
+  return DEFAULT_BASE_URLS[provider] ?? "";
+}
+
+export function resolvedModel(provider: LiveProviderId, savedModel = ""): string {
+  return savedModel.trim() || envModel() || MODELS[provider];
+}
+
+export function liveTarget(provider: LiveProviderId, keys: NarratorKeys, saved: NarratorRuntime = {}): LiveTarget {
+  const ready = aliasHostKeys(keys, saved.baseUrl?.trim() || envBaseUrl());
+  const key = ready[provider];
+  const model = resolvedModel(provider, saved.model);
+  const baseUrl = resolvedBaseUrl(provider, saved.baseUrl);
   if (!key) throw new NarratorError("The narrator key is missing. Add a key, then try again.");
   if (provider === "compatible" && !baseUrl) {
-    throw new NarratorError("Set NARRATOR_BASE_URL for the OpenAI-compatible narrator.");
+    throw new NarratorError("Set the OpenAI-compatible base URL in Settings, or set NARRATOR_BASE_URL.");
   }
-  if (!model) throw new NarratorError("Set NARRATOR_MODEL to the model name the narrator should use.");
+  if (!model) throw new NarratorError("Pick a model in Settings, or set NARRATOR_MODEL.");
   return { provider, key, model, baseUrl };
+}
+
+export function usesOpenAiApi(provider: LiveProviderId): boolean {
+  return provider === "openai" || provider === "xai" || provider === "openrouter" || provider === "nanogpt" || provider === "compatible";
 }
 
 export function chatCompletionsUrl(baseUrl: string): string {
@@ -109,7 +170,7 @@ export function chatCompletionsUrl(baseUrl: string): string {
 }
 
 export function supportsNativeTools(provider: LiveProviderId): boolean {
-  return provider === "openai" || provider === "xai" || provider === "compatible";
+  return usesOpenAiApi(provider);
 }
 
 export async function* streamProviderReply(
@@ -121,12 +182,12 @@ export async function* streamProviderReply(
   const resolved = {
     provider,
     key,
-    model: target.model || envModel() || MODELS[provider],
-    baseUrl: target.baseUrl || (provider === "compatible" ? envBaseUrl() : DEFAULT_BASE_URLS[provider] ?? ""),
+    model: target.model || resolvedModel(provider),
+    baseUrl: target.baseUrl || resolvedBaseUrl(provider),
   };
-  if (provider === "openai" || provider === "xai" || provider === "compatible") {
-    if (!resolved.baseUrl) throw new NarratorError("Set NARRATOR_BASE_URL for the OpenAI-compatible narrator.");
-    if (!resolved.model) throw new NarratorError("Set NARRATOR_MODEL to the model name the narrator should use.");
+  if (usesOpenAiApi(provider)) {
+    if (!resolved.baseUrl) throw new NarratorError("Set the OpenAI-compatible base URL in Settings, or set NARRATOR_BASE_URL.");
+    if (!resolved.model) throw new NarratorError("Pick a model in Settings, or set NARRATOR_MODEL.");
     yield* streamOpenAiCompatible(chatCompletionsUrl(resolved.baseUrl), resolved.key, resolved.model, messages);
     return;
   }
@@ -148,12 +209,12 @@ export async function collectProviderTurn(
   const resolved = {
     provider,
     key,
-    model: target.model || envModel() || MODELS[provider],
-    baseUrl: target.baseUrl || (provider === "compatible" ? envBaseUrl() : DEFAULT_BASE_URLS[provider] ?? ""),
+    model: target.model || resolvedModel(provider),
+    baseUrl: target.baseUrl || resolvedBaseUrl(provider),
   };
-  if (provider === "openai" || provider === "xai" || provider === "compatible") {
-    if (!resolved.baseUrl) throw new NarratorError("Set NARRATOR_BASE_URL for the OpenAI-compatible narrator.");
-    if (!resolved.model) throw new NarratorError("Set NARRATOR_MODEL to the model name the narrator should use.");
+  if (usesOpenAiApi(provider)) {
+    if (!resolved.baseUrl) throw new NarratorError("Set the OpenAI-compatible base URL in Settings, or set NARRATOR_BASE_URL.");
+    if (!resolved.model) throw new NarratorError("Pick a model in Settings, or set NARRATOR_MODEL.");
     return collectOpenAiCompatible(chatCompletionsUrl(resolved.baseUrl), resolved.key, resolved.model, messages, tools, onText);
   }
   let content = "";

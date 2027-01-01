@@ -13,7 +13,7 @@ let dir: string;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "mythe2-live-"));
   vi.stubEnv("MYTHE2_DATA_DIR", dir);
-  for (const key of ["GOOGLE", "GEMINI", "OPENAI", "XAI", "ANTHROPIC"]) vi.stubEnv(`${key}_API_KEY`, "");
+  for (const key of ["GOOGLE", "GEMINI", "OPENAI", "XAI", "ANTHROPIC", "OPENROUTER", "NANOGPT"]) vi.stubEnv(`${key}_API_KEY`, "");
   vi.stubEnv("NARRATOR_API_KEY", "");
   vi.stubEnv("NARRATOR_BASE_URL", "");
   vi.stubEnv("NARRATOR_MODEL", "");
@@ -125,6 +125,32 @@ it("does not save a failed live turn and does not apply a retry twice", async ()
   expect(replay).toEqual(first);
   const log = await readFile(join(dir, "stories/demo/turns.jsonl"), "utf8");
   expect(log.trim().split("\n")).toHaveLength(3);
+});
+
+it("uses a saved OpenRouter model on the next turn without changing the server env", async () => {
+  const request = (body: object) => new Request("http://localhost/api", { method: "POST", body: JSON.stringify(body) });
+  vi.stubEnv("NARRATOR_PROVIDER", "compatible");
+  vi.stubEnv("NARRATOR_BASE_URL", "https://openrouter.ai/api/v1");
+  vi.stubEnv("NARRATOR_API_KEY", "or-live-key");
+  vi.stubEnv("NARRATOR_MODEL", "z-ai/glm-5.3-flash");
+  expect((await store(request({
+    op: "saveNarrator",
+    settings: { provider: "openrouter", model: "z-ai/glm-4.7", keys: { openai: "", xai: "", openrouter: "", nanogpt: "", compatible: "", anthropic: "", google: "" } },
+  }))).status).toBe(200);
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    expect(String(input)).toBe("https://openrouter.ai/api/v1/chat/completions");
+    const body = JSON.parse(String(init?.body ?? "{}")) as { model?: string };
+    expect(body.model).toBe("z-ai/glm-4.7");
+    return sse(["The saved model answered."]);
+  });
+  try {
+    expect((await store(request({ op: "start", id: "demo", characterId: "char-aurion" }))).status).toBe(200);
+    const opened = await playTurn({ kind: "open", storyId: "demo", requestId: "opening", revision: 1 });
+    expect(opened.latest?.receipt?.model).toBe("z-ai/glm-4.7");
+    expect(opened.messages.at(-1)?.content).toContain("saved model");
+  } finally {
+    fetcher.mockRestore();
+  }
 });
 
 it("streams a mocked provider turn to the play route and commits only after the reply finishes", async () => {

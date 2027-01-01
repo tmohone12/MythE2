@@ -438,6 +438,59 @@ button.button.primary {
   font-size: 0.95rem;
 }
 
+.model-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.model-list {
+  max-height: 240px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #101012;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.model-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  background: #161618;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.model-option strong {
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
+.model-option span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.model-option.current {
+  border-color: var(--gold);
+  background: #1c1a14;
+}
+
+.model-option.current strong {
+  color: var(--gold-soft);
+}
+
 .empty-state,
 .error-state,
 .loading-state {
