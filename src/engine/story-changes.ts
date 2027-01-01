@@ -148,16 +148,26 @@ export function findCloseName(
   });
 }
 
-export function defaultRaceAndCulture(snapshot: EngineSnapshot, actorId: string): { raceId: string; cultureId: string } {
-  const actor = snapshot.entities.find((item) => item.id === actorId);
-  const raceId = typeof actor?.fields.race === "string" ? actor.fields.race : "";
-  const cultureId = typeof actor?.fields.culture === "string" ? actor.fields.culture : "";
-  const race = snapshot.entities.find((item) => item.id === raceId && item.typeId === "type-race")
-    ?? snapshot.entities.find((item) => item.typeId === "type-race");
-  const culture = snapshot.entities.find((item) => item.id === cultureId && item.typeId === "type-culture")
-    ?? snapshot.entities.find((item) => item.typeId === "type-culture");
-  if (!race || !culture) throw new EngineError("A new character needs an existing race and culture in this world.");
-  return { raceId: race.id, cultureId: culture.id };
+/** Resolve a race, culture, or bloodline by id or fuzzy name. Unknown or ambiguous names stay blank. */
+export function resolveExistingRecord(snapshot: EngineSnapshot, token: string, typeId: string): string {
+  const query = token.trim();
+  if (!query) return "";
+  const typed = snapshot.entities.filter((entity) => entity.typeId === typeId);
+  const byId = typed.find((entity) => entity.id === query);
+  if (byId) return byId.id;
+  const exact = typed.filter((entity) => normalizeName(entity.name) === normalizeName(query) || entity.slug === query);
+  if (exact.length === 1) return exact[0].id;
+  const close = typed.filter((entity) => namesAreClose(entity.name, query));
+  return close.length === 1 ? close[0].id : "";
+}
+
+export function resolveExistingRecords(snapshot: EngineSnapshot, tokens: string[], typeId: string): string[] {
+  const ids: string[] = [];
+  for (const token of tokens) {
+    const id = resolveExistingRecord(snapshot, token, typeId);
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
 }
 
 export function nextRecordId(prefix: string, turnId: string, index: number): string {

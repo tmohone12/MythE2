@@ -90,16 +90,67 @@ describe("lasting story changes", () => {
     const created = gm1.update([{
       kind: "create_character", id: "", slug: "", name: "Daenora", description: "A scout.",
       appearance: "A salt coat.", role: "", placeId: "place-emberhold", persona: "", voice: "", motives: "",
-      raceId: "", cultureId: "",
+      raceId: "", cultureId: "", bloodlineIds: [],
     }]);
     const afterFirst = stageChanges(first, "t1", actor, created);
     const gm2 = createGM(afterFirst.record, afterFirst.record.snapshot.campaigns[0].id, actor);
     const second = gm2.update([{
       kind: "create_character", id: "", slug: "", name: "Pell", description: "A porter.",
       appearance: "A rope belt.", role: "", placeId: "place-emberhold", persona: "", voice: "", motives: "",
-      raceId: "", cultureId: "",
+      raceId: "", cultureId: "", bloodlineIds: [],
     }]);
     expect(created[0].kind === "create_character" && second[0].kind === "create_character" && created[0].id !== second[0].id).toBe(true);
+  });
+
+  it("leaves omitted or unknown race, culture, and bloodlines blank instead of copying the player", () => {
+    const { tools, record } = toolsFor();
+    const omitted = tools.invoke({
+      tool: "introduce_character",
+      name: "Daenora",
+      description: "A harbor scout.",
+      appearance: "A salt-stained coat.",
+      place: "Emberhold",
+    }) as { approved: { raceId: string; cultureId: string; bloodlineIds: string[] }[] };
+    expect(omitted.approved[0].raceId).toBe("");
+    expect(omitted.approved[0].cultureId).toBe("");
+    expect(omitted.approved[0].bloodlineIds).toEqual([]);
+    const player = record.snapshot.entities.find((item) => item.id === actor);
+    expect(player?.fields.race).toBe("race-valyrian");
+    expect(player?.fields.culture).toBe("culture-high-valyrian");
+
+    const unknown = tools.invoke({
+      tool: "introduce_character",
+      name: "Pell",
+      description: "A porter.",
+      appearance: "A rope belt.",
+      place: "Emberhold",
+      race: "Moonfolk",
+      culture: "Unknown Compact",
+      bloodlines: ["Skyborn"],
+    }) as { approved: { raceId: string; cultureId: string; bloodlineIds: string[] }[] };
+    expect(unknown.approved[0].raceId).toBe("");
+    expect(unknown.approved[0].cultureId).toBe("");
+    expect(unknown.approved[0].bloodlineIds).toEqual([]);
+    expect(record.snapshot.entities.some((item) => item.typeId === "type-race" && item.name === "Moonfolk")).toBe(false);
+  });
+
+  it("resolves existing race, culture, and bloodline names without inventing records", () => {
+    const { tools } = toolsFor();
+    const resolved = tools.invoke({
+      tool: "introduce_character",
+      name: "Sera",
+      description: "A forge clerk.",
+      appearance: "Ink on both sleeves.",
+      place: "Emberhold",
+      race: "valyrian",
+      culture: "High Valyrian",
+      bloodlines: ["Dragonblood"],
+    }) as { approved: { raceId: string; cultureId: string; bloodlineIds: string[] }[] };
+    expect(resolved.approved[0]).toMatchObject({
+      raceId: "race-valyrian",
+      cultureId: "culture-high-valyrian",
+      bloodlineIds: ["bloodline-dragonblood"],
+    });
   });
 
   it("saves story changes with the turn so a later restore matches", async () => {

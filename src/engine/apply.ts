@@ -124,8 +124,18 @@ export function validateChange(snapshot: EngineSnapshot, campaignId: string, cha
     if (snapshot.types.find((item) => item.id === place.typeId)?.designation !== "place") {
       throw new EngineError("A new character needs a real place.");
     }
-    entity(snapshot, change.raceId);
-    entity(snapshot, change.cultureId);
+    if (change.raceId) {
+      const race = entity(snapshot, change.raceId);
+      if (race.typeId !== "type-race") throw new EngineError("A new character's race must be an existing race.");
+    }
+    if (change.cultureId) {
+      const culture = entity(snapshot, change.cultureId);
+      if (culture.typeId !== "type-culture") throw new EngineError("A new character's culture must be an existing culture.");
+    }
+    for (const bloodlineId of change.bloodlineIds ?? []) {
+      const bloodline = entity(snapshot, bloodlineId);
+      if (bloodline.typeId !== "type-bloodline") throw new EngineError("A new character's bloodline must be an existing bloodline.");
+    }
     if (!change.description.trim() || !change.appearance.trim()) throw new EngineError("A new character needs a description and appearance.");
     return;
   }
@@ -278,8 +288,9 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
         inventory: [],
         bio: change.description.trim(),
         appearance: change.appearance.trim(),
-        race: change.raceId,
-        culture: change.cultureId,
+        race: change.raceId || null,
+        culture: change.cultureId || null,
+        bloodlines: [...(change.bloodlineIds ?? [])],
         gods: [],
         home: change.placeId,
         socialRank: change.role.trim(),

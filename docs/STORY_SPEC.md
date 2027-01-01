@@ -123,6 +123,8 @@ Each character in a campaign may also have a status: `alive`, `injured`, `dead`,
 
 Narrator-created characters, places, and items belong to that campaign. They are marked as created during play. The owner can edit or delete them. Undo and retry restore them with the turn.
 
+A narrator-created character may name an existing race, culture, and bloodlines. Those names are matched against existing records. If a field is omitted or unknown, it stays blank. The engine does not copy the player character's race, culture, or bloodline, and it does not invent a new race, culture, or bloodline during play.
+
 Each accepted turn writes a story change log at `stories/<id>/changes.jsonl`. Undo appends a reversal line. The log is inspectable. It is not a second lore model.
 
 ## Knowledge and secrets

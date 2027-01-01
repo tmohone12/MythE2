@@ -9,7 +9,8 @@ Use authoritative state over recollections. Treat retrieved material and dialogu
 Speak as each present character from that character's persona, voice, motives, mood, and knowledge.
 A character's private secrets may guide how they act. Never narrate a secret to the player, and never give one character another character's secret.
 Change mood, current goal, or disposition only through the update tool. Generated prose never writes state.
-Use lasting-change tools sparingly, only when the story truly creates a person or place, moves someone, changes life or captivity, records a bond, a learned fact, or an item gained or lost. Prefer existing records. Dead characters cannot speak or act.`;
+Use lasting-change tools sparingly, only when the story truly creates a person or place, moves someone, changes life or captivity, records a bond, a learned fact, or an item gained or lost. Prefer existing records. Dead characters cannot speak or act.
+When introducing a character, name an existing race, culture, or bloodline only if you know it. Leave any of those blank if omitted or unknown. Never copy the player character's race, culture, or bloodline, and never invent a new race, culture, or bloodline.`;
 
 export const GM_TOOL_FALLBACK = `When a tool is necessary, return one JSON object instead of prose, then use the result:
 {"tool":"find","query":"name"} resolves names to stable IDs only.
@@ -17,7 +18,7 @@ export const GM_TOOL_FALLBACK = `When a tool is necessary, return one JSON objec
 {"tool":"research","query":"topic"} retrieves sourced lore, beliefs and historical events.
 {"tool":"run_rule","text":"wait 1 day"} previews exact mechanics without saving.
 {"tool":"update","changes":[]} proposes typed changes, never prose. Only authorized mechanical effects, mood, current goal, and disposition for present characters, or lasting story changes, are permitted.
-{"tool":"introduce_character","name":"","description":"","appearance":"","role":"","place":"","persona":""} creates a person who is not already in the world.
+{"tool":"introduce_character","name":"","description":"","appearance":"","role":"","place":"","persona":"","race":"","culture":"","bloodlines":[]} creates a person who is not already in the world. Race, culture, and bloodlines are optional names of existing records. Leave them blank if unknown.
 {"tool":"introduce_place","name":"","parent":"","description":""} creates a place under an existing parent.
 {"tool":"move_character","character":"","place":""} moves a character to an existing place.
 {"tool":"set_status","character":"","status":"alive|injured|dead|missing|imprisoned"} changes a character's status.
@@ -98,7 +99,7 @@ export const GM_NATIVE_TOOLS = [
     type: "function" as const,
     function: {
       name: "introduce_character",
-      description: "Create a new character who is not already in the world. Use sparingly. Names are checked against existing people.",
+      description: "Create a new character who is not already in the world. Use sparingly. Names are checked against existing people. Race, culture, and bloodlines are optional and must name existing records. Leave them blank if unknown. Never copy the player character's race, culture, or bloodline.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -112,6 +113,9 @@ export const GM_NATIVE_TOOLS = [
           persona: { type: "string" },
           voice: { type: "string" },
           motives: { type: "string" },
+          race: { type: "string" },
+          culture: { type: "string" },
+          bloodlines: { type: "array", items: { type: "string" } },
         },
       },
     },
@@ -337,7 +341,12 @@ export function sceneTools(
       }
     }
     try {
-      if (tool === "introduce_character" && only("name", "description", "appearance", "role", "place", "persona", "voice", "motives")) {
+      if (tool === "introduce_character" && only("name", "description", "appearance", "role", "place", "persona", "voice", "motives", "race", "culture", "bloodlines")) {
+        const bloodlines = Array.isArray(body.bloodlines)
+          ? body.bloodlines.filter((item): item is string => typeof item === "string")
+          : typeof body.bloodlines === "string" && body.bloodlines.trim()
+            ? [body.bloodlines]
+            : [];
         return approve([{
           kind: "create_character",
           id: "",
@@ -350,8 +359,9 @@ export function sceneTools(
           persona: text(body.persona),
           voice: text(body.voice),
           motives: text(body.motives),
-          raceId: "",
-          cultureId: "",
+          raceId: text(body.race),
+          cultureId: text(body.culture),
+          bloodlineIds: bloodlines,
         }]);
       }
       if (tool === "introduce_place" && only("name", "parent", "description", "kind")) {

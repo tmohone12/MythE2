@@ -33,7 +33,9 @@ it("accepts a lasting character introduction through the native tool", () => {
     description: "A harbor scout.",
     appearance: "A salt-stained coat.",
     place: "Emberhold",
-  }) as { approved: { kind: string; name: string }[] };
+  }) as { approved: { kind: string; name: string; raceId: string; cultureId: string }[] };
   expect(result.approved[0].kind).toBe("create_character");
   expect(result.approved[0].name).toBe("Daenora");
+  expect(result.approved[0].raceId).toBe("");
+  expect(result.approved[0].cultureId).toBe("");
 });

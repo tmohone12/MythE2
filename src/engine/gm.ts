@@ -7,8 +7,9 @@ import { buildLoreIndex } from "./lore-index";
 import {
   assertStoryCaps,
   canSpeakOrAct,
-  defaultRaceAndCulture,
   findCloseName,
+  resolveExistingRecord,
+  resolveExistingRecords,
   isCharacterStatus,
   isRelationshipType,
   nextSlug,
@@ -289,7 +290,7 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
     }
 
     if (kind === "create_character") {
-      assertOnlyKeys(change, ["kind", "id", "slug", "name", "description", "appearance", "role", "placeId", "persona", "voice", "motives", "raceId", "cultureId"], "create_character");
+      assertOnlyKeys(change, ["kind", "id", "slug", "name", "description", "appearance", "role", "placeId", "persona", "voice", "motives", "raceId", "cultureId", "bloodlineIds"], "create_character");
       requireString(change.id, "A new character needs an id.");
       requireString(change.slug, "A new character needs a slug.");
       requireString(change.name, "A new character needs a name.");
@@ -299,8 +300,12 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
       if (typeof change.role !== "string" || typeof change.persona !== "string" || typeof change.voice !== "string" || typeof change.motives !== "string") {
         throw new EngineError("A new character needs role and persona text.");
       }
-      requireString(change.raceId, "A new character needs a race.");
-      requireString(change.cultureId, "A new character needs a culture.");
+      if (typeof change.raceId !== "string" || typeof change.cultureId !== "string") {
+        throw new EngineError("A new character's race and culture must be text, even when blank.");
+      }
+      if (!Array.isArray(change.bloodlineIds) || !change.bloodlineIds.every((id) => typeof id === "string")) {
+        throw new EngineError("A new character's bloodlines must be a list of ids.");
+      }
       return;
     }
 
@@ -437,13 +442,14 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
 
   function completeStoryChange(change: ProposedChange): ProposedChange {
     if (change.kind === "create_character") {
-      const defaults = defaultRaceAndCulture(snapshot, actorId);
+      const bloodlineTokens = Array.isArray(change.bloodlineIds) ? change.bloodlineIds : [];
       return {
         ...change,
         id: change.id?.trim() || newId("char"),
         slug: change.slug?.trim() || nextSlug(change.name, snapshot),
-        raceId: change.raceId?.trim() || defaults.raceId,
-        cultureId: change.cultureId?.trim() || defaults.cultureId,
+        raceId: resolveExistingRecord(snapshot, change.raceId ?? "", "type-race"),
+        cultureId: resolveExistingRecord(snapshot, change.cultureId ?? "", "type-culture"),
+        bloodlineIds: resolveExistingRecords(snapshot, bloodlineTokens, "type-bloodline"),
         role: change.role ?? "",
         persona: change.persona ?? "",
         voice: change.voice ?? "",

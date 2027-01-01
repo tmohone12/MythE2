@@ -256,6 +256,7 @@ function standInStoryChanges(
     motives: "",
     raceId: "",
     cultureId: "",
+    bloodlineIds: [],
   }];
 }
 

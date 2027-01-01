@@ -63,6 +63,7 @@ export default function PlayRecordPage({ params }: { params: Promise<{ id: strin
     ["Role", record.values.socialRank],
     ["Race", nameOf(record.values.race ?? null)],
     ["Culture", nameOf(record.values.culture ?? null)],
+    ["Bloodlines", Array.isArray(record.values.bloodlines) ? record.values.bloodlines.map((id) => nameOf(id)).filter(Boolean).join(", ") : ""],
     ["Place", nameOf(record.values.home ?? record.values.parent ?? null)],
     ["Persona", record.values.persona],
   ].filter((item) => typeof item[1] === "string" && String(item[1]).trim());

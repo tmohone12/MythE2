@@ -211,6 +211,7 @@ export type ProposedChange =
       motives: string;
       raceId: string;
       cultureId: string;
+      bloodlineIds: string[];
     }
   | {
       kind: "create_place";
