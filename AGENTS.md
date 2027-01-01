@@ -17,4 +17,4 @@ Every coding agent working in this repository must follow [docs/ENGINEERING_GUID
 
 ## Storage note
 
-The guideline names PostgreSQL as the persistence target. The published app cannot use the host's database plan on this account, so the live app keeps a browser storage adapter behind the same repository boundary. Do not declare a hosted database for publish unless that plan is available. Schema and migrations for PostgreSQL live in `db/migrations/`, not in a top-level `migrations/` folder, because a top-level migrations folder makes publish try to create a hosted database.
+The guideline names PostgreSQL as the persistence target. When `DATABASE_URL` is set on the server, the app uses the Postgres repository and runs migrations on startup. The Grok-hosted publish must not set or request a database, so that copy keeps the browser storage adapter. Schema and migrations for PostgreSQL live in `db/migrations/`, not in a top-level `migrations/` folder, because a top-level migrations folder makes publish try to create a hosted database. VPS deploy files live in `deploy/vps/`.

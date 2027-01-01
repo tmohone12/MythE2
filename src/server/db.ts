@@ -1,17 +1,24 @@
 import pg from "pg";
 
-const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
-const cache = globalThis as unknown as { dbPool?: pg.Pool };
+const cache = globalThis as unknown as { dbPool?: pg.Pool; dbUrl?: string };
+
+function databaseUrl(): string {
+  return process.env.DATABASE_URL?.trim() ?? "";
+}
 
 export function databaseConfigured(): boolean {
-  return databaseUrl !== "";
+  return databaseUrl() !== "";
 }
 
 export function getPool(): pg.Pool {
-  if (databaseUrl === "") {
+  const url = databaseUrl();
+  if (url === "") {
     throw new Error("No database is configured.");
   }
-  cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
+  if (!cache.dbPool || cache.dbUrl !== url) {
+    cache.dbPool = new pg.Pool({ connectionString: url, max: 5 });
+    cache.dbUrl = url;
+  }
   return cache.dbPool;
 }
 

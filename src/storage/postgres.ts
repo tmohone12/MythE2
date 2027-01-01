@@ -3,22 +3,14 @@ import { emptyRecord } from "@/engine/record";
 import { createSampleEngine, projectWorld } from "@/engine/migrate";
 import { mergeWorldIntoSnapshot } from "@/engine/world-sync";
 import { databaseConfigured, getPool, sql } from "@/server/db";
+import { migrateDatabase } from "@/server/migrate";
 import { newId } from "@/world/ids";
 import { createSampleWorld, SAMPLE_WORLD_ID } from "@/world/seed";
-import { POSTGRES_SCHEMA } from "./schema";
 import { type AppStore, type NarratorSave, type StoryMessage, type StoryRecord } from "./types";
 import type { NarratorProviderId } from "@/story/provider-choice";
 
-let ready: Promise<void> | null = null;
-
 async function ensureSchema(): Promise<void> {
-  ready ??= (async () => {
-    for (const statement of POSTGRES_SCHEMA) await sql(statement);
-  })().catch((error: unknown) => {
-    ready = null;
-    throw error;
-  });
-  await ready;
+  await migrateDatabase();
 }
 
 function engineRepo() {

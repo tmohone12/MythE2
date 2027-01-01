@@ -13,7 +13,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). The sample world loads on its own. With no narrator key, a built-in stand-in tells the story.
 
-Saved stories and builder edits stay in the browser on the published app. The sample world ships with the app. The engine also has a PostgreSQL repository for local use. Architecture rules live in `docs/ENGINEERING_GUIDELINE.md`.
+Saved stories and builder edits stay in the browser unless `DATABASE_URL` is set. When it is set, the server stores the world, campaigns, stories, and event ledger in PostgreSQL and runs migrations on startup. The sample world ships with the app. Architecture rules live in `docs/ENGINEERING_GUIDELINE.md`. VPS deploy instructions are in `deploy/vps/README.md`.
 
 ## Narrator keys
 
