@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import { createSampleWorld } from "@/world/seed";
+import { createGM } from "@/engine/gm";
+import { startScene, stageChanges, restoreScene } from "./journal";
+import { runScene } from "./run";
+import { sceneTools } from "./gm-tools";
+import { namesAreClose } from "@/engine/story-changes";
+import { saveSceneFiles, readScene } from "@/storage/story-files";
+import type { StoryMessage } from "@/storage/types";
+
+const world = createSampleWorld();
+const actor = "char-aurion";
+
+function toolsFor() {
+  const record = startScene(world, "story-changes", actor, "place-emberhold");
+  const gm = createGM(record, record.snapshot.campaigns[0].id, actor);
+  return { record, gm, tools: sceneTools(gm, gm, [], [], ["char-aurion", "char-lysara"]) };
+}
+
+describe("lasting story changes", () => {
+  it("rejects a duplicate character name and a missing place", () => {
+    const { tools } = toolsFor();
+    expect(() => tools.invoke({
+      tool: "introduce_character",
+      name: "Lysara",
+      description: "A cousin already here.",
+      appearance: "Silver hair.",
+      place: "Emberhold",
+    })).toThrow(/close to existing character|unauthorized|Invalid/i);
+    expect(() => tools.invoke({
+      tool: "introduce_place",
+      name: "The Hidden Stair",
+      parent: "Nowhere Keep",
+      description: "A stair that is not in the world.",
+    })).toThrow();
+  });
+
+  it("creates a character, restores it, and undo drops it", async () => {
+    const first = await runScene({
+      world, characterId: actor, characterSlug: "aurion", placeId: "place-emberhold",
+      history: [], kind: "turn", playerText: "I meet Daenora.", mode: "do",
+      provider: "standin", storyId: "undo-story", replyId: "reply-1", journal: [],
+    }, async (chat) => {
+      if (chat.some((item) => item.role === "tool" || item.content.includes("Tool result"))) {
+        return "Daenora steps into the gallery.";
+      }
+      return JSON.stringify({
+        tool: "introduce_character",
+        name: "Daenora",
+        description: "A harbor scout with a quiet step.",
+        appearance: "Short dark hair and a salt-stained coat.",
+        role: "Scout",
+        place: "Emberhold",
+        persona: "Watches before she speaks.",
+      });
+    });
+    expect(first.entry.events.some((event) => event.kind === "create_character")).toBe(true);
+    const restored = restoreScene(world, "undo-story", actor, "place-emberhold", [first.entry]);
+    expect(restored.snapshot.entities.some((item) => item.name === "Daenora")).toBe(true);
+    const undone = restoreScene(world, "undo-story", actor, "place-emberhold", []);
+    expect(undone.snapshot.entities.some((item) => item.name === "Daenora")).toBe(false);
+  });
+
+  it("refuses speech or action from a dead character", () => {
+    const { record, gm, tools } = toolsFor();
+    const killed = gm.update([{ kind: "set_status", entityId: "char-lysara", status: "dead" }]);
+    const after = stageChanges(record, "death-1", actor, killed);
+    const deadGm = createGM(after.record, after.record.snapshot.campaigns[0].id, actor);
+    const deadTools = sceneTools(deadGm, deadGm, [], [], after.record.snapshot.scenes[0].participantIds);
+    expect(() => deadTools.invoke({ tool: "move_character", character: "Lysara Vael", place: "The High Hall" })).toThrow(/dead/i);
+    expect(after.record.snapshot.campaigns[0].statuses?.["char-lysara"]).toBe("dead");
+    void tools;
+  });
+
+  it("fuzzy-matches names before creating a place", () => {
+    expect(namesAreClose("Emberhold", "ember hold")).toBe(true);
+    expect(namesAreClose("Daenora", "Lysara Vael")).toBe(false);
+    const { tools } = toolsFor();
+    expect(() => tools.invoke({
+      tool: "introduce_place",
+      name: "Emberhold",
+      parent: "The Ember Coast",
+      description: "A second citadel with the same name.",
+    })).toThrow(/close to existing place|unauthorized|Invalid/i);
+  });
+
+  it("gives each new character a unique id across turns", () => {
+    const first = startScene(world, "ids-story", actor, "place-emberhold");
+    const gm1 = createGM(first, first.snapshot.campaigns[0].id, actor);
+    const created = gm1.update([{
+      kind: "create_character", id: "", slug: "", name: "Daenora", description: "A scout.",
+      appearance: "A salt coat.", role: "", placeId: "place-emberhold", persona: "", voice: "", motives: "",
+      raceId: "", cultureId: "",
+    }]);
+    const afterFirst = stageChanges(first, "t1", actor, created);
+    const gm2 = createGM(afterFirst.record, afterFirst.record.snapshot.campaigns[0].id, actor);
+    const second = gm2.update([{
+      kind: "create_character", id: "", slug: "", name: "Pell", description: "A porter.",
+      appearance: "A rope belt.", role: "", placeId: "place-emberhold", persona: "", voice: "", motives: "",
+      raceId: "", cultureId: "",
+    }]);
+    expect(created[0].kind === "create_character" && second[0].kind === "create_character" && created[0].id !== second[0].id).toBe(true);
+  });
+
+  it("saves story changes with the turn so a later restore matches", async () => {
+    const files = new Map<string, string>();
+    const tx = {
+      async read(key: string) { return files.get(key) ?? null; },
+      write(key: string, text: string) { files.set(key, text); },
+      append(key: string, entry: unknown) { files.set(key, (files.get(key) ?? "") + JSON.stringify(entry) + "\n"); },
+    };
+    const first = await runScene({
+      world, characterId: actor, characterSlug: "aurion", placeId: "place-emberhold",
+      history: [], kind: "open", provider: "standin", storyId: "save-story", replyId: "open-save", journal: [],
+    }, async (chat) => {
+      if (chat.some((item) => item.role === "tool" || item.content.includes("Tool result"))) {
+        return "A scout named Daenora waits by the door.";
+      }
+      return JSON.stringify({
+        tool: "introduce_character",
+        name: "Daenora",
+        description: "A harbor scout.",
+        appearance: "A salt-stained coat.",
+        place: "Emberhold",
+      });
+    });
+    const story = {
+      id: "save-story", character_id: actor, character_name: "Aurion", character_slug: "aurion",
+      updated_at: new Date().toISOString(), place_id: "place-emberhold", journal: [first.entry],
+    };
+    const messages: StoryMessage[] = [{ id: "open-save", role: "narrator", content: "A scout named Daenora waits by the door.", action_mode: null }];
+    await saveSceneFiles(tx, world, story, messages, null);
+    expect(files.get("stories/save-story/changes.jsonl")).toContain("Daenora");
+    const saved = await readScene(tx, "save-story");
+    const restored = restoreScene(world, "save-story", actor, "place-emberhold", saved?.story.journal ?? []);
+    expect(restored.snapshot.entities.some((item) => item.name === "Daenora")).toBe(true);
+    await saveSceneFiles(tx, world, { ...story, journal: [] }, [], "open-save");
+    expect(files.get("stories/save-story/changes.jsonl")).toContain("\"reverted\":true");
+    const afterUndo = restoreScene(world, "save-story", actor, "place-emberhold", []);
+    expect(afterUndo.snapshot.entities.some((item) => item.name === "Daenora")).toBe(false);
+  });
+});

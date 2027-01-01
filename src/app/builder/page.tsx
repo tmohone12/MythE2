@@ -1,14 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAppData } from "@/components/AppData";
 import { filesOfType } from "@/world/lookup";
 import { PlaceTree } from "@/components/PlaceTree";
+import { getClientStore } from "@/storage/client";
+import type { PlayRecordView } from "@/storage/types";
 
 export default function BuilderHomePage() {
   const { world, restoreSample } = useAppData();
   const [busy, setBusy] = useState(false);
+  const [playRecords, setPlayRecords] = useState<PlayRecordView[]>([]);
+
+  useEffect(() => {
+    void getClientStore().then((store) => store.listPlayRecords()).then(setPlayRecords).catch(() => setPlayRecords([]));
+  }, []);
 
   async function onRestore() {
     setBusy(true);
@@ -46,6 +53,17 @@ export default function BuilderHomePage() {
           {busy ? "Restoring…" : "Restore sample world"}
         </button>
       </div>
+
+      <section>
+        <h2 className="group-title">Created during play</h2>
+        {playRecords.length === 0 ? <p className="note">The narrator has not added records yet.</p> : null}
+        {playRecords.map((record) => (
+          <Link key={`${record.storyId}-${record.id}`} className="row-link" href={`/builder/play/${record.storyId}/${record.slug}`}>
+            <strong>{record.name}</strong>
+            <span>Created by narrator · Edit</span>
+          </Link>
+        ))}
+      </section>
 
       {world.types.map((type) => {
         const files = filesOfType(world, type.id);

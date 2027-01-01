@@ -67,6 +67,8 @@ MCP import and export paths must stay inside `MYTHE2_MCP_PATH_ROOT`, which defau
 | `create_type` | Add a custom type, including reserved `type-faction` |
 | `update_story` | Premise, tone, genre, rules, start, instructions |
 | `start_campaign` | Open a playthrough from the authored start |
+| `get_campaign_state` | Read one playthrough's statuses, bonds, locations, and narrator-created records |
+| `get_story_change_log` | Read the inspectable story change log for one playthrough |
 
 Resources: `mythe2://story-spec`, `mythe2://story-schema`.
 

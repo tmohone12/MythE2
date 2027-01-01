@@ -3,6 +3,8 @@ import { buildArchive } from "@/story/archive";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { startScene, type InitialState, restoreScene, type JournalEntry } from "@/story/journal";
+import { changeLabel, changeTarget, type PlayRecordOverlay } from "@/engine/story-changes";
+import type { ChangeChip, PlayRecordView, StoryLogTurn } from "./types";
 import { isActionMode } from "@/story/actions";
 import { decideSceneWrite, journalForScene, lastMessageId, sameMessages, sameStoryCore, sameJournal, SceneConflictError } from "./scene";
 import type { StoryRecord, StoryMessage } from "./types";
@@ -84,7 +86,64 @@ export async function loadCampaign(tx: StoryIO, id: string) {
     if (!chapter?.trim()) throw new Error("Missing chapter text.");
     message.content = chapter;
   }
-  return { scene: { story: { ...state.story, journal } as StoryRecord, messages }, revision, requests, initial };
+  const overlay = await readPlayOverlay(tx, id);
+  return { scene: { story: { ...state.story, journal } as StoryRecord, messages }, revision, requests, initial, overlay };
+}
+
+export async function readPlayOverlay(tx: StoryIO, id: string): Promise<PlayRecordOverlay> {
+  const raw = await tx.read(`stories/${fileId(id)}/play-records.json`);
+  if (!raw) return { edits: {}, deleted: [] };
+  const parsed = JSON.parse(raw) as PlayRecordOverlay;
+  return {
+    edits: parsed.edits && typeof parsed.edits === "object" ? parsed.edits : {},
+    deleted: Array.isArray(parsed.deleted) ? parsed.deleted.filter((item) => typeof item === "string") : [],
+  };
+}
+
+export function chipsFromEntry(entry: JournalEntry, snapshot: import("@/engine/types").EngineSnapshot, actorId: string, storyId: string): ChangeChip[] {
+  const created = new Set(snapshot.campaigns[0]?.createdIds ?? []);
+  return entry.events
+    .filter((event) => ["create_character", "create_place", "move", "set_status", "set_relationship", "set_knowledge", "gain_item", "lose_item", "update_entity"].includes(event.kind))
+    .map((event) => {
+      const change = event.payload as unknown as import("@/engine/types").ProposedChange;
+      const target = changeTarget(change);
+      const record = target ? snapshot.entities.find((item) => item.id === target.id) : undefined;
+      const slug = record?.slug ?? target?.slug ?? null;
+      const type = snapshot.types.find((item) => item.id === record?.typeId);
+      let href: string | null = null;
+      if (slug && record && created.has(record.id)) href = `/play/${storyId}/records/${slug}`;
+      else if (slug && type?.designation === "character") href = `/characters/${slug}`;
+      else if (slug && type?.designation === "place") href = `/places/${slug}`;
+      else if (slug) href = `/files/${slug}`;
+      return {
+        label: changeLabel(change, snapshot, actorId),
+        recordId: target?.id ?? null,
+        slug,
+        href,
+      };
+    });
+}
+
+export function storyLogFromJournal(journal: JournalEntry[], snapshot: import("@/engine/types").EngineSnapshot, actorId: string, storyId: string): StoryLogTurn[] {
+  return journal.map((entry) => ({
+    turnId: entry.turn.id,
+    replyId: entry.replyId,
+    at: entry.turn.createdAt,
+    changes: chipsFromEntry(entry, snapshot, actorId, storyId),
+  })).filter((turn) => turn.changes.length > 0);
+}
+
+export function playRecordsFromSnapshot(snapshot: import("@/engine/types").EngineSnapshot, storyId: string): PlayRecordView[] {
+  const created = new Set(snapshot.campaigns[0]?.createdIds ?? []);
+  return snapshot.entities.filter((entity) => created.has(entity.id)).map((entity) => ({
+    id: entity.id,
+    slug: entity.slug,
+    name: entity.name,
+    typeId: entity.typeId,
+    storyId,
+    createdByNarrator: true as const,
+    values: structuredClone(entity.fields),
+  }));
 }
 
 export async function readScene(tx: StoryIO, id: string): Promise<StoredScene | null> {
@@ -116,7 +175,7 @@ export async function saveSceneFiles(tx: StoryIO, world: World, story: StoryReco
   let initial = previous?.initial;
   if (!initial) {
     if (authored) {
-      restoreScene(world, story.id, story.character_id, story.place_id, journal, authored);
+      restoreScene(world, story.id, story.character_id, story.place_id, journal, authored, previous?.overlay);
       initial = authored;
     } else {
       const seed = startScene(world,story.id,story.character_id,journal[0]?.origin ?? story.place_id).snapshot;
@@ -124,7 +183,8 @@ export async function saveSceneFiles(tx: StoryIO, world: World, story: StoryReco
     }
     tx.write(`${dir}/initial.json`,json(initial));
   }
-  const { snapshot } = restoreScene(world, story.id, story.character_id, story.place_id, journal, initial);
+  const overlay = previous?.overlay ?? { edits: {}, deleted: [] };
+  const { snapshot } = restoreScene(world, story.id, story.character_id, story.place_id, journal, initial, overlay);
   const [campaign] = snapshot.campaigns;
   const [scene] = snapshot.scenes;
   if (story.place_id !== null && scene.locationId !== story.place_id) throw new Error("Location differs from ledger.");
@@ -146,12 +206,16 @@ export async function saveSceneFiles(tx: StoryIO, world: World, story: StoryReco
   } else if (last) {
     if (keepTurns !== earlier.length || journal.length !== earlier.length + 1 || keepMessages !== old.length) throw new SceneConflictError();
     const action = messages.at(-2);
-    if (last.events.length) {
+    const mechanical = last.events.filter((event) =>
+      (event.kind === "move" && event.payload.entityId === actor.id) ||
+      event.kind === "transfer" ||
+      event.kind === "advance_calendar");
+    if (mechanical.length) {
       if (!action || action.role !== "player" || action.action_mode !== "do" || messages.length !== old.length + 2) throw new SceneConflictError();
-      const before = restoreScene(world, story.id, actor.id, last.origin, earlier, initial);
+      const before = restoreScene(world, story.id, actor.id, last.origin, earlier, initial, overlay);
       const gm = createGM(before, campaign.id, actor.id);
       const rules = gm.run_rule(action.content.replace(/^You /, ""));
-      if (!isDeepStrictEqual(rules, last.events.map(event => event.payload))) throw new SceneConflictError();
+      if (!isDeepStrictEqual(rules, mechanical.map(event => event.payload))) throw new SceneConflictError();
     }
   }
   if (last && (last.replyId !== messages.at(-1)?.id || messages.at(-1)?.role !== "narrator")) throw new SceneConflictError();
@@ -176,6 +240,23 @@ export async function saveSceneFiles(tx: StoryIO, world: World, story: StoryReco
   }
   tx.write(`${dir}/state.json`, json({ revision, lastMessageId: lastMessageId(messages), story: summary,
     campaign, scene, knowledge: snapshot.knowledge }));
+  if (undo && existing?.journal?.at(-1)) {
+    tx.append(`${dir}/changes.jsonl`, {
+      turnId: existing.journal.at(-1)!.turn.id,
+      replyId: existing.journal.at(-1)!.replyId,
+      at: story.updated_at,
+      reverted: true,
+      changes: chipsFromEntry(existing.journal.at(-1)!, snapshot, actor.id, story.id),
+    });
+  } else if (last && !retry) {
+    tx.append(`${dir}/changes.jsonl`, {
+      turnId: last.turn.id,
+      replyId: last.replyId,
+      at: story.updated_at,
+      reverted: false,
+      changes: chipsFromEntry(last, snapshot, actor.id, story.id),
+    });
+  }
   const list = await catalog(tx);
   tx.write("stories/index.json", json([summary, ...list.filter(item => item.id !== story.id)]));
 }
@@ -190,7 +271,7 @@ export async function saveWorldClock(tx: StoryIO, world: World, story: StoryReco
   if (last.events.some(event => event.kind === "record_sim_tick")) return previous;
   journal[journal.length - 1] = entry;
   const initial = previous.initial;
-  const { snapshot } = restoreScene(world, story.id, story.character_id, story.place_id, journal, initial);
+  const { snapshot } = restoreScene(world, story.id, story.character_id, story.place_id, journal, initial, previous.overlay);
   const [campaign] = snapshot.campaigns;
   const [scene] = snapshot.scenes;
   const revision = previous.revision + 1;

@@ -13,7 +13,7 @@ export async function inspectWorldClock(storyId: string) {
     if (!current) throw new Error("Unknown story.");
     const world = await loadWorld(tx);
     const journal = current.scene.story.journal ?? [];
-    const record = restoreScene(world, storyId, current.scene.story.character_id, current.scene.story.place_id, journal, current.initial);
+    const record = restoreScene(world, storyId, current.scene.story.character_id, current.scene.story.place_id, journal, current.initial, current.overlay);
     const campaign = record.snapshot.campaigns[0];
     return {
       storyId,
@@ -35,16 +35,16 @@ export async function advanceWorldClock(
     if (!current) throw new Error("Unknown story.");
     const world = await loadWorld(tx);
     const journal = current.scene.story.journal ?? [];
-    const record = restoreScene(world, storyId, current.scene.story.character_id, current.scene.story.place_id, journal, current.initial);
+    const record = restoreScene(world, storyId, current.scene.story.character_id, current.scene.story.place_id, journal, current.initial, current.overlay);
     return { current, world, journal, record, narrator: await settings(tx) };
   });
   const last = read.journal.at(-1);
   if (!last || clockAlreadyCommitted(last)) {
-    return read.current ? view(read.current) : null;
+    return read.current ? view(read.current, read.world) : null;
   }
   const pending = pendingClockCause(read.record);
   if (!pending || pending.causeTurnId !== last.turn.id) {
-    return view(read.current);
+    return view(read.current, read.world);
   }
 
   const campaignId = read.record.snapshot.campaigns[0].id;
@@ -62,7 +62,7 @@ export async function advanceWorldClock(
   });
   const committed = commitClockChanges(plan, decision, read.record, campaignId);
   const staged = stageClock(read.record, last, committed.changes);
-  if (staged.replayed) return view(read.current);
+  if (staged.replayed) return view(read.current, read.world);
 
   return vault(async (tx) => {
     const latest = await loadCampaign(tx, fileId(storyId));
@@ -72,6 +72,6 @@ export async function advanceWorldClock(
       updated_at: new Date().toISOString(),
       journal: latest.scene.story.journal,
     }, latest.scene.messages, staged.entry);
-    return view(saved);
+    return view(saved, read.world);
   });
 }

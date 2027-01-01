@@ -117,6 +117,14 @@ Religions are `type-god` files. Characters list the gods they keep. Do not paste
 
 World relationships live on typed reference fields: home, culture, house, inventory, and any custom reference you add. Campaign relationship maps are derived from those fields when a story starts. Do not invent a parallel relationship table in the package.
 
+During play, the narrator may record lasting character bonds on the campaign: `fromId`, `toId`, a type (`ally`, `friend`, `kin`, `rival`, `enemy`, `lover`, `servant`, `patron`, `acquaintance`, or `other`), and disposition text. Those bonds stay on the playthrough. They are not written back into the world package.
+
+Each character in a campaign may also have a status: `alive`, `injured`, `dead`, `missing`, or `imprisoned`. A missing status means alive. A dead character cannot speak or act.
+
+Narrator-created characters, places, and items belong to that campaign. They are marked as created during play. The owner can edit or delete them. Undo and retry restore them with the turn.
+
+Each accepted turn writes a story change log at `stories/<id>/changes.jsonl`. Undo appends a reversal line. The log is inspectable. It is not a second lore model.
+
 ## Knowledge and secrets
 
 Each `story.start.knowledge` record has:

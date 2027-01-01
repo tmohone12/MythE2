@@ -365,11 +365,11 @@ describe("GM update validation", () => {
     expect(record).toEqual(before);
   });
 
-  it("rejects travel by anyone other than the player, to unknown or non-place records, and with extra fields", () => {
+  it("allows a living character to move, and rejects unknown or non-place records and extra fields", () => {
     const gm = createGM(sampleRecord(), SAMPLE_CAMPAIGN_ID, "char-aurion");
-    expect(() => gm.update([{ kind: "move", entityId: "char-lysara", locationId: "place-harbor" }])).toThrow(
-      EngineError,
-    );
+    expect(gm.update([{ kind: "move", entityId: "char-lysara", locationId: "place-harbor" }])).toEqual([
+      { kind: "move", entityId: "char-lysara", locationId: "place-harbor" },
+    ]);
     expect(() => gm.update([{ kind: "move", entityId: "char-aurion", locationId: "place-missing" }])).toThrow(
       EngineError,
     );

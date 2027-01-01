@@ -3,6 +3,7 @@ import { knownDevelopments } from "@/engine/rumors";
 import { EngineError, type Entity, type KnowledgeRecord } from "@/engine/types";
 import type { EngineRecord } from "@/engine/types";
 import { completeSentences, loreSummary } from "./text";
+import { statusOf } from "@/engine/story-changes";
 import { bloodlineIdsOf, socialRankOf, WORLD_BLOODLINE_RULE } from "@/world/bloodline";
 import { personaLeaksOtherPrivate } from "@/world/persona";
 import {
@@ -435,7 +436,13 @@ export function compileScene(
     nearbyPlaces.length ? `Nearby places: ${nearbyPlaces.join(", ")}` : "",
     `Calendar: Day ${campaign.calendarDay}`,
     `Time: ${scene.timeLabel}`,
-    `Present: ${participantEntities.map((item) => item.name).join(", ")}`,
+    `Present: ${participantEntities.map((item) => {
+      const status = statusOf(campaign, item.id);
+      const place = campaign.locations[item.id];
+      const placeName = place ? visibleEntity(place)?.name : "";
+      return `${item.name} (${status}${placeName ? `, ${placeName}` : ""})`;
+    }).join(", ")}`,
+    compactBonds(campaign, actorId, visibleEntity),
   ].filter(Boolean);
 
   const shownBloodlineIds = new Set<string>();
@@ -465,6 +472,8 @@ export function compileScene(
         if (visibleEntity(id)) sources.add(id);
       }
       addLine(lines, "Social rank", socialRankOf({ values: other.fields }), 120);
+      const otherStatus = statusOf(campaign, other.id);
+      if (otherStatus !== "alive") lines.push(`Status: ${otherStatus}${otherStatus === "dead" ? ". This character cannot speak or act." : ""}`);
       addPersonaLines(lines, other, { includeSecrets: true, viewpoint: false, snapshot, campaignId, visibleEntity });
       for (const field of keyNpcFields(other, typeById, visibleEntity)) {
         addLine(lines, field.label, field.text, 180);
@@ -553,6 +562,20 @@ export function compileScene(
     sections,
     identities,
   };
+}
+
+function compactBonds(
+  campaign: EngineRecord["snapshot"]["campaigns"][number],
+  actorId: string,
+  visibleEntity: VisibleEntityLookup,
+): string {
+  const bonds = (campaign.bonds ?? []).filter((bond) => bond.fromId === actorId || bond.toId === actorId).slice(0, 6);
+  if (!bonds.length) return "";
+  return `Toward you: ${bonds.map((bond) => {
+    const otherId = bond.fromId === actorId ? bond.toId : bond.fromId;
+    const other = visibleEntity(otherId)?.name ?? "someone";
+    return `${other} (${bond.type}: ${completeSentences(bond.disposition, 80)})`;
+  }).join("; ")}`;
 }
 
 function worldFromSnapshot(snapshot: EngineRecord["snapshot"], visibleEntity: VisibleEntityLookup): World {

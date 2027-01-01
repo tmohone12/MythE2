@@ -41,6 +41,8 @@ describe("MCP authoring tools", () => {
       expect(specText).toMatch(/type-bloodline/);
       expect(specText).toMatch(/physicalMarkers/);
       expect(specText).toMatch(/parent/);
+      expect(specText).toMatch(/imprisoned|status/i);
+      expect(specText).toMatch(/change log/i);
       expect(specText).toMatch(/kind/);
       expect(specText).toMatch(/top-down|Top-down|Build the chain top-down/i);
 

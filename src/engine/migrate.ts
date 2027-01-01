@@ -81,6 +81,10 @@ function sampleCampaign(world: World): CampaignState {
     factions: factionRuntimeFromWorld(world),
     worldEvents: [],
     simTicks: [],
+    statuses: {},
+    bonds: [],
+    createdIds: [],
+    heldItems: {},
   };
 }
 

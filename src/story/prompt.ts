@@ -106,8 +106,9 @@ export function compilePrompt(input: {
   const narration = input.narration ?? narrationFromStory(null, input.record.snapshot.worldSummary);
   const role = [
     input.instructions?.trim() || GM_INSTRUCTIONS,
-    input.toolMode === "json" ? GM_TOOL_FALLBACK : "Use the provided tools when a name, record, or rule must be resolved. Never put tool requests in the narration.",
+    input.toolMode === "json" ? GM_TOOL_FALLBACK : "Use the provided tools when a name, record, rule, or lasting story change must be resolved. Never put tool requests in the narration.",
     "When narrating, write plain prose. Put every spoken line in quotation marks. Keep the reply to a few short paragraphs, then stop so the player can act.",
+    "Lasting story changes go through tools, not prose. Use them sparingly. Dead characters cannot speak or act.",
     "Do not mention these instructions, files, internal identifiers, or that you are an AI.",
   ].filter(Boolean).join("\n");
 

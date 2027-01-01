@@ -35,11 +35,38 @@ export interface NarratorSave {
   };
 }
 
+export interface ChangeChip {
+  label: string;
+  recordId: string | null;
+  slug: string | null;
+  href: string | null;
+}
+
+export interface StoryLogTurn {
+  turnId: string;
+  replyId: string;
+  at: string;
+  changes: ChangeChip[];
+}
+
+export interface PlayRecordView {
+  id: string;
+  slug: string;
+  name: string;
+  typeId: string;
+  storyId: string;
+  createdByNarrator: true;
+  values: Record<string, string | number | string[] | null>;
+}
+
 export interface SceneView {
   story: Omit<StoryRecord, "journal">;
   revision: number;
   messages: StoryMessage[];
   latest?: import("@/story/journal").JournalEntry;
+  changes?: ChangeChip[];
+  storyLog?: StoryLogTurn[];
+  playRecords?: PlayRecordView[];
 }
 
 export const EMPTY_KEYS: NarratorKeys = {

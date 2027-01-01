@@ -4,6 +4,7 @@ import { askGM, type Generate } from "./tool-round";
 import type { ProposedChange } from "@/engine/types";
 import { createGM } from "@/engine/gm";
 import { appendTurnChanges, restoreScene, stageChanges, type JournalEntry } from "./journal";
+import { canSpeakOrAct, findCloseName } from "@/engine/story-changes";
 import { compilePrompt, narrationFromStory, type NarrationSettings } from "./prompt";
 import { newId } from "@/world/ids";
 import { formatPlayerAction, isActionMode, type ActionMode } from "./actions";
@@ -77,6 +78,7 @@ interface SceneInput extends NarratorTurnInput {
   storyId: string;
   replyId: string;
   journal: JournalEntry[];
+  overlay?: import("@/engine/story-changes").PlayRecordOverlay;
 }
 
 export async function runScene(
@@ -90,7 +92,7 @@ export async function runScene(
   if (!character || character.id !== input.characterId) throw new NarratorError("Story character not found.");
   const actor = character.id;
   const retry = kind === "retry";
-  const before = restoreScene(world, storyId, actor, input.placeId, journal, input.initial);
+  const before = restoreScene(world, storyId, actor, input.placeId, journal, input.initial, input.overlay);
   const campaignId = before.snapshot.campaigns[0].id;
   const gm = createGM(before, campaignId, actor);
   const previous = retry ? journal.at(-1) : undefined;
@@ -149,11 +151,22 @@ export async function runScene(
       }
       if (outcomes.length) onText(`\n\nDay ${day} · ${context.place?.name} · ${marks} marks`);
     }
+    if (!retry) {
+      const standInChanges = standInStoryChanges(action, record, locationId);
+      if (standInChanges.length) {
+        const approved = gm.update(standInChanges);
+        const appended = appendTurnChanges(record, entry, approved);
+        entry = appended.entry;
+        record = appended.record;
+        tools.push("introduce_character");
+      }
+    }
   } else {
     const situational = [
       mode === "say" && action ? "Spoken words only; respond through NPCs without performing a command." : "",
       mode === "story" && action ? "Treat this as story direction, not a mechanical action." : "",
       retry ? "Retell the existing result; no new changes are permitted." : "",
+      deadPresentNote(record, actor),
       kind === "continue" ? "Continue without repeating the player's previous action." : "",
       outcomes.length ? `Resolved effects already applied: ${outcomes.map(describeOutcome).join(" ")}` : "No mechanical changes this turn.",
     ].filter(Boolean).join(" ");
@@ -204,10 +217,46 @@ export async function runScene(
     calls = reply.calls;
   }
   if (!content.trim()) throw new NarratorError();
+  locationId = record.snapshot.scenes[0].locationId;
   entry.receipt = { version: "scene-4", model: generate ? "injected" : model, calls,
     elapsedMs: Date.now() - started, sources: [...sources], omitted, omittedDetails, historyIds,
-    tools, proposed: previous ? outcomes as unknown as ProposedChange[] : [...changes, ...entry.events.filter(event => event.kind === "update_entity").map(event => event.payload as unknown as ProposedChange)], day, marks };
+    tools, proposed: previous ? outcomes as unknown as ProposedChange[] : [...changes, ...entry.events.filter(event => event.kind !== "transfer" && event.kind !== "advance_calendar" && !(event.kind === "move" && event.payload.entityId === actor)).map(event => event.payload as unknown as ProposedChange)], day, marks };
   return { content: content.trim(), entry, locationId };
+}
+
+function deadPresentNote(record: ReturnType<typeof restoreScene>, actorId: string): string {
+  const campaign = record.snapshot.campaigns[0];
+  const dead = record.snapshot.scenes[0].participantIds
+    .filter((id) => id !== actorId && !canSpeakOrAct(campaign, id))
+    .map((id) => record.snapshot.entities.find((item) => item.id === id)?.name)
+    .filter(Boolean);
+  return dead.length ? `${dead.join(", ")} ${dead.length === 1 ? "is" : "are"} dead and cannot speak or act.` : "";
+}
+
+function standInStoryChanges(
+  action: string,
+  record: ReturnType<typeof restoreScene>,
+  placeId: string,
+): ProposedChange[] {
+  const match = /(?:introduce|meet|named)\s+([A-Z][a-zA-Z'-]+(?:\s+[A-Z][a-zA-Z'-]+)?)/.exec(action);
+  if (!match) return [];
+  const name = match[1].trim();
+  if (findCloseName(record.snapshot, name, "character")) return [];
+  return [{
+    kind: "create_character",
+    id: "",
+    slug: "",
+    name,
+    description: `${name} arrives in the current scene.`,
+    appearance: `${name} is travel-worn and watchful.`,
+    role: "Newcomer",
+    placeId,
+    persona: "Careful with strangers.",
+    voice: "",
+    motives: "",
+    raceId: "",
+    cultureId: "",
+  }];
 }
 
 function describeOutcome(payload: Record<string, unknown>): string {

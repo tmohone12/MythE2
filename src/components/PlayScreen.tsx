@@ -63,6 +63,7 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
   const [mode, setMode] = useState<ActionMode>("do");
   const [composing, setComposing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -226,6 +227,16 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
             <Link href="/builder/story" onClick={() => setMenuOpen(false)}>
               Story look
             </Link>
+            <button
+              className="menu-link"
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setLogOpen(true);
+              }}
+            >
+              Story log
+            </button>
           </div>
         ) : null}
       </header>
@@ -236,7 +247,7 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
             <summary className="note">Scene image</summary>
             <PortraitPanel entityId={story.id} kind="scene" storyId={story.id} title={story.character_name} />
           </details>
-          {shown.map((message) =>
+          {shown.map((message, index) =>
             message.role === "player" ? (
               <p
                 key={message.id}
@@ -250,7 +261,22 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
                 <span className="player-line-text">{message.content}</span>
               </p>
             ) : (
-              <StoryText key={message.id} text={message.content} />
+              <div key={message.id}>
+                <StoryText text={message.content} />
+                {index === shown.length - 1 && current.changes?.length && !busy ? (
+                  <div className="change-chips">
+                    {current.changes.map((chip) =>
+                      chip.href ? (
+                        <Link key={`${chip.label}-${chip.recordId}`} className="change-chip" href={chip.href}>
+                          {chip.label}
+                        </Link>
+                      ) : (
+                        <span key={chip.label} className="change-chip">{chip.label}</span>
+                      ),
+                    )}
+                  </div>
+                ) : null}
+              </div>
             ),
           )}
           {live ? <StoryText text={live} /> : null}
@@ -279,6 +305,34 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
           <div ref={bottom} />
           {error ? <p className="error">{error}</p> : null}
         </div>
+
+        {logOpen ? (
+          <div className="story-log" role="dialog" aria-label="Story log">
+            <div className="story-log-head">
+              <h2>Story log</h2>
+              <button className="text-button" type="button" onClick={() => setLogOpen(false)}>
+                Close
+              </button>
+            </div>
+            {(current.storyLog ?? []).length === 0 ? <p className="note">No lasting changes yet.</p> : null}
+            {(current.storyLog ?? []).map((turn, index) => (
+              <section key={turn.turnId} className="story-log-turn">
+                <p className="kicker">Turn {index + 1}</p>
+                <div className="change-chips">
+                  {turn.changes.map((chip) =>
+                    chip.href ? (
+                      <Link key={`${turn.turnId}-${chip.label}`} className="change-chip" href={chip.href}>
+                        {chip.label}
+                      </Link>
+                    ) : (
+                      <span key={`${turn.turnId}-${chip.label}`} className="change-chip">{chip.label}</span>
+                    ),
+                  )}
+                </div>
+              </section>
+            ))}
+          </div>
+        ) : null}
 
         <div className="play-dock">
           {composing ? (

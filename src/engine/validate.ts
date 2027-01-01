@@ -1,4 +1,5 @@
 import type { FieldDef } from "@/world/types";
+import { ensureCampaignPlayState, isCharacterStatus, isRelationshipType } from "./story-changes";
 import { EngineError, type EngineSnapshot, type Entity } from "./types";
 
 function entityById(snapshot: EngineSnapshot, id: string): Entity | undefined {
@@ -83,6 +84,30 @@ export function validateSnapshot(snapshot: EngineSnapshot): void {
     campaign.factions ??= {};
     campaign.worldEvents ??= [];
     campaign.simTicks ??= [];
+    ensureCampaignPlayState(campaign);
+    for (const [entityId, status] of Object.entries(campaign.statuses ?? {})) {
+      if (!entityById(snapshot, entityId)) throw new EngineError("A campaign status points at a missing character.");
+      if (!isCharacterStatus(status)) throw new EngineError("A campaign status is not allowed.");
+    }
+    for (const bond of campaign.bonds ?? []) {
+      if (!entityById(snapshot, bond.fromId) || !entityById(snapshot, bond.toId)) {
+        throw new EngineError("A relationship points at a missing character.");
+      }
+      if (!isRelationshipType(bond.type) || !bond.disposition.trim()) {
+        throw new EngineError("A relationship needs a type and disposition.");
+      }
+    }
+    for (const createdId of campaign.createdIds ?? []) {
+      if (!entityById(snapshot, createdId)) throw new EngineError("A narrator-created record is missing.");
+    }
+    for (const [owner, items] of Object.entries(campaign.heldItems ?? {})) {
+      if (!entityById(snapshot, owner) || !Array.isArray(items)) throw new EngineError("Held items belong to a missing character.");
+      for (const item of items) {
+        if (!item?.itemId || entityById(snapshot, item.itemId)?.typeId !== "type-item") {
+          throw new EngineError("Held items must point at real item records.");
+        }
+      }
+    }
     for (const [factionId, runtime] of Object.entries(campaign.factions)) {
       const faction = entityById(snapshot, factionId);
       if (!faction || faction.typeId !== "type-faction") {

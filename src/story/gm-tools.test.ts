@@ -23,3 +23,17 @@ it("previews mechanics without granting the model permission to perform them", (
   expect(tools.invoke({ tool:"update", changes: approved })).toEqual({ approved });
   expect(record.snapshot.campaigns[0].calendarDay).toBe(1);
 });
+it("accepts a lasting character introduction through the native tool", () => {
+  const record = emptyRecord();
+  const gm = createGM(record, record.snapshot.campaigns[0].id, "char-aurion");
+  const tools = sceneTools(gm, gm, [], [], ["char-aurion", "char-lysara"]);
+  const result = tools.invoke({
+    tool: "introduce_character",
+    name: "Daenora",
+    description: "A harbor scout.",
+    appearance: "A salt-stained coat.",
+    place: "Emberhold",
+  }) as { approved: { kind: string; name: string }[] };
+  expect(result.approved[0].kind).toBe("create_character");
+  expect(result.approved[0].name).toBe("Daenora");
+});

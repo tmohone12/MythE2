@@ -5,6 +5,15 @@ import { commitProposal } from "./apply";
 import { knowledgeFor } from "./knowledge";
 import { buildLoreIndex } from "./lore-index";
 import {
+  assertStoryCaps,
+  canSpeakOrAct,
+  defaultRaceAndCulture,
+  findCloseName,
+  isCharacterStatus,
+  isRelationshipType,
+  nextSlug,
+} from "./story-changes";
+import {
   EngineError,
   type EngineRecord,
   type Entity,
@@ -229,7 +238,10 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
       assertOnlyKeys(change, MOVE_KEYS, "move");
       const entityId = requireString(change.entityId, "A move needs an entityId.");
       requireString(change.locationId, "A move needs a locationId.");
-      if (entityId !== actorId) throw new EngineError("Only the player character can travel.");
+      const mover = visibleEntity(entityId);
+      if (!mover) throw new EngineError("That character is not part of this campaign.");
+      if (!isCharacter(mover)) throw new EngineError("Only a character can move.");
+      if (!canSpeakOrAct(campaign!, entityId)) throw new EngineError("A dead character cannot move or act.");
       return;
     }
 
@@ -276,6 +288,67 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
       return;
     }
 
+    if (kind === "create_character") {
+      assertOnlyKeys(change, ["kind", "id", "slug", "name", "description", "appearance", "role", "placeId", "persona", "voice", "motives", "raceId", "cultureId"], "create_character");
+      requireString(change.id, "A new character needs an id.");
+      requireString(change.slug, "A new character needs a slug.");
+      requireString(change.name, "A new character needs a name.");
+      requireString(change.description, "A new character needs a description.");
+      requireString(change.appearance, "A new character needs an appearance.");
+      requireString(change.placeId, "A new character needs a place.");
+      if (typeof change.role !== "string" || typeof change.persona !== "string" || typeof change.voice !== "string" || typeof change.motives !== "string") {
+        throw new EngineError("A new character needs role and persona text.");
+      }
+      requireString(change.raceId, "A new character needs a race.");
+      requireString(change.cultureId, "A new character needs a culture.");
+      return;
+    }
+
+    if (kind === "create_place") {
+      assertOnlyKeys(change, ["kind", "id", "slug", "name", "parentId", "description", "placeKind"], "create_place");
+      requireString(change.id, "A new place needs an id.");
+      requireString(change.slug, "A new place needs a slug.");
+      requireString(change.name, "A new place needs a name.");
+      requireString(change.parentId, "A new place needs a parent.");
+      requireString(change.description, "A new place needs a description.");
+      if (typeof change.placeKind !== "string") throw new EngineError("A new place needs a kind.");
+      return;
+    }
+
+    if (kind === "set_status") {
+      assertOnlyKeys(change, ["kind", "entityId", "status"], "set_status");
+      requireString(change.entityId, "A status change needs a character.");
+      if (!isCharacterStatus(change.status)) throw new EngineError("Status must be alive, injured, dead, missing, or imprisoned.");
+      return;
+    }
+
+    if (kind === "set_relationship") {
+      assertOnlyKeys(change, ["kind", "fromId", "toId", "type", "disposition"], "set_relationship");
+      requireString(change.fromId, "A relationship needs a fromId.");
+      requireString(change.toId, "A relationship needs a toId.");
+      if (!isRelationshipType(change.type)) throw new EngineError("That relationship type is not allowed.");
+      requireString(change.disposition, "A relationship needs disposition text.");
+      return;
+    }
+
+    if (kind === "gain_item") {
+      assertOnlyKeys(change, ["kind", "characterId", "itemId", "slug", "name", "description"], "gain_item");
+      requireString(change.characterId, "A gained item needs a character.");
+      requireString(change.itemId, "A gained item needs an item id.");
+      requireString(change.slug, "A gained item needs a slug.");
+      requireString(change.name, "A gained item needs a name.");
+      if (typeof change.description !== "string") throw new EngineError("A gained item needs a description.");
+      return;
+    }
+
+    if (kind === "lose_item") {
+      assertOnlyKeys(change, ["kind", "characterId", "itemId", "name"], "lose_item");
+      requireString(change.characterId, "A lost item needs a character.");
+      requireString(change.itemId, "A lost item needs an item id.");
+      requireString(change.name, "A lost item needs a name.");
+      return;
+    }
+
     throw new EngineError(`Unsupported change kind "${kind}".`);
   }
 
@@ -290,6 +363,9 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
     }
 
     if (change.kind === "move") {
+      const mover = visibleEntity(change.entityId);
+      if (!mover) throw new EngineError("That character is not part of this campaign.");
+      if (!isCharacter(mover)) throw new EngineError("Only a character can move.");
       const place = visibleEntity(change.locationId);
       if (!place) throw new EngineError("That destination is not part of this campaign.");
       if (!isPlace(place)) throw new EngineError("A move needs a real place.");
@@ -319,7 +395,89 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
         const subject = visibleEntity(change.subjectId);
         if (!subject) throw new EngineError("That knowledge subject is not part of this campaign.");
       }
+      return;
     }
+
+    if (change.kind === "create_character") {
+      const close = findCloseName(snapshot, change.name, "character");
+      if (close) throw new EngineError(`"${change.name}" is too close to existing character ${close.name}. Use that record.`);
+      const place = visibleEntity(change.placeId);
+      if (!place || !isPlace(place)) throw new EngineError("A new character needs a real place.");
+      return;
+    }
+    if (change.kind === "create_place") {
+      const close = findCloseName(snapshot, change.name, "place");
+      if (close) throw new EngineError(`"${change.name}" is too close to existing place ${close.name}. Use that record.`);
+      const parent = visibleEntity(change.parentId);
+      if (!parent || !isPlace(parent)) throw new EngineError("A new place needs an existing parent place.");
+      return;
+    }
+    if (change.kind === "set_status") {
+      const target = visibleEntity(change.entityId);
+      if (!target || !isCharacter(target)) throw new EngineError("Status belongs to a character.");
+      return;
+    }
+    if (change.kind === "set_relationship") {
+      const from = visibleEntity(change.fromId);
+      const to = visibleEntity(change.toId);
+      if (!from || !isCharacter(from) || !to || !isCharacter(to)) throw new EngineError("A relationship needs two real characters.");
+      return;
+    }
+    if (change.kind === "gain_item") {
+      const holder = visibleEntity(change.characterId);
+      if (!holder || !isCharacter(holder)) throw new EngineError("Only a character can gain an item.");
+      if (!canSpeakOrAct(campaign!, change.characterId)) throw new EngineError("A dead character cannot gain an item.");
+      return;
+    }
+    if (change.kind === "lose_item") {
+      const holder = visibleEntity(change.characterId);
+      if (!holder || !isCharacter(holder)) throw new EngineError("Only a character can lose an item.");
+    }
+  }
+
+  function completeStoryChange(change: ProposedChange): ProposedChange {
+    if (change.kind === "create_character") {
+      const defaults = defaultRaceAndCulture(snapshot, actorId);
+      return {
+        ...change,
+        id: change.id?.trim() || newId("char"),
+        slug: change.slug?.trim() || nextSlug(change.name, snapshot),
+        raceId: change.raceId?.trim() || defaults.raceId,
+        cultureId: change.cultureId?.trim() || defaults.cultureId,
+        role: change.role ?? "",
+        persona: change.persona ?? "",
+        voice: change.voice ?? "",
+        motives: change.motives ?? "",
+      };
+    }
+    if (change.kind === "create_place") {
+      return {
+        ...change,
+        id: change.id?.trim() || newId("place"),
+        slug: change.slug?.trim() || nextSlug(change.name, snapshot),
+        placeKind: change.placeKind?.trim() || "other",
+      };
+    }
+    if (change.kind === "gain_item") {
+      const close = findCloseName(snapshot, change.name, null, "type-item");
+      const itemId = change.itemId?.trim() || close?.id || newId("item");
+      const existing = snapshot.entities.find((item) => item.id === itemId);
+      return {
+        ...change,
+        itemId,
+        slug: change.slug?.trim() || existing?.slug || nextSlug(change.name, snapshot),
+        description: change.description ?? "",
+      };
+    }
+    if (change.kind === "lose_item") {
+      const held = campaign!.heldItems?.[change.characterId] ?? [];
+      const inventory = campaign!.inventory[change.characterId] ?? [];
+      const byName = [...held, ...inventory.map((itemId) => ({ itemId, name: visibleName(itemId) }))]
+        .find((item) => item.itemId === change.itemId || item.name.toLowerCase() === change.name.trim().toLowerCase());
+      if (!byName) throw new EngineError("That character does not hold that item.");
+      return { ...change, itemId: byName.itemId, name: byName.name };
+    }
+    return change;
   }
 
   function find(query: string): Identity[] {
@@ -493,13 +651,23 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
   function update(changes: ProposedChange[]): ProposedChange[] {
     if (!Array.isArray(changes)) throw new EngineError("Update needs a list of changes.");
     if (changes.length === 0) return [];
+    if (!canSpeakOrAct(campaign!, actorId) && changes.some((change) => change.kind !== "set_knowledge")) {
+      throw new EngineError("A dead character cannot act.");
+    }
 
     for (const change of changes as unknown[]) {
+      if (!change || typeof change !== "object" || Array.isArray(change)) {
+        throw new EngineError("Each change must be an object.");
+      }
+    }
+    const completed = (changes as ProposedChange[]).map((change) => completeStoryChange(change));
+    assertStoryCaps(completed, actorId);
+    for (const change of completed as unknown[]) {
       validateChangeShape(change);
       validateChangeSemantics(change as ProposedChange);
     }
 
-    const copy = structuredClone(changes) as ProposedChange[];
+    const copy = structuredClone(completed) as ProposedChange[];
     dryRun(copy);
     return copy;
   }
