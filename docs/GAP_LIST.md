@@ -13,3 +13,4 @@
 - Step 4: travel duration and eligibility, inventory, dice, branching checkpoint history, and authorized inspection of delivered prompts, omitted evidence, tool arguments/results, token usage and failed turns. Current diagnostics are summaries only.
 - Live narrator providers can be selected with environment settings, including OpenAI-compatible services. Mocked provider tests cover tool rounds, streaming, and failed turns. A paid live model still needs a real key on the host. The player-facing prompt excludes other holders’ private knowledge; distinct autonomous NPC generations are not implemented.
 - The current storage API assumes a trusted single-user installation. Do not expose it as an authenticated multi-user service. Large journals still need incremental persistence.
+- Authoring now has a story spec, validated import/export, an MCP server, and a CLI. Faction simulation remains a later step; packages may reserve `type-faction` files and `story.factionIds`.

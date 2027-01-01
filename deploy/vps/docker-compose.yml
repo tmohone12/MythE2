@@ -24,5 +24,22 @@ services:
       PORT: "3300"
       HOSTNAME: "0.0.0.0"
 
+  mcp:
+    profiles: ["mcp"]
+    build:
+      context: ../..
+      dockerfile: deploy/vps/Dockerfile
+      target: mcp
+    restart: unless-stopped
+    volumes:
+      - library:/var/lib/mythe2
+    ports:
+      - "127.0.0.1:3310:3310"
+    environment:
+      MYTHE2_DATA_DIR: /var/lib/mythe2
+      MYTHE2_MCP_HOST: "0.0.0.0"
+      MYTHE2_MCP_PORT: "3310"
+      MYTHE2_MCP_TOKEN: ${MYTHE2_MCP_TOKEN:-}
+
 volumes:
   library:

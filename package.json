@@ -2,6 +2,9 @@
   "name": "mythengine",
   "version": "0.1.0",
   "private": true,
+  "bin": {
+    "mythe2": "./src/cli/mythe2.ts"
+  },
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build --turbopack",
@@ -9,14 +12,19 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "control": "tsx scripts/control.ts"
+    "control": "tsx scripts/control.ts",
+    "mythe2": "tsx src/cli/mythe2.ts",
+    "mcp": "tsx src/mcp/server.ts",
+    "mcp:http": "tsx src/mcp/http.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "next": "15.5.31",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "tsx": "^4.23.18",
-    "ws": "^8.23.4"
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",

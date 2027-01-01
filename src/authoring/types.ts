@@ -1,0 +1,101 @@
+import type { KnowledgeRecord } from "@/engine/types";
+import type { World } from "@/world/types";
+
+export const STORY_SPEC_VERSION = 1 as const;
+export const STORY_MANIFEST_PATH = "world/story.json";
+export const FACTION_TYPE_ID = "type-faction";
+export const NARRATOR_INSTRUCTIONS_PATH = "gm/instructions.md";
+export const MAX_NARRATOR_INSTRUCTIONS = 32000;
+
+/** Knowledge as stored on a campaign, without the campaign id assigned at start. */
+export type StoryKnowledge = Omit<KnowledgeRecord, "campaignId">;
+
+export interface StoryStart {
+  playerCharacterId: string;
+  locationId: string | null;
+  timeLabel: string;
+  participantIds: string[];
+  knowledge: StoryKnowledge[];
+}
+
+export interface StoryPrinciple {
+  id: string;
+  text: string;
+}
+
+export interface StorySituationalRule {
+  id: string;
+  when: string;
+  instruction: string;
+}
+
+export interface StoryRules {
+  principles: StoryPrinciple[];
+  situational: StorySituationalRule[];
+}
+
+/**
+ * Story parameters stored in world/story.json.
+ * `world` on the package is the engine World type, not a copy of these fields.
+ */
+export interface StoryManifest {
+  specVersion: typeof STORY_SPEC_VERSION;
+  premise: string;
+  tone: string;
+  genre: string;
+  rules: StoryRules;
+  /**
+   * IDs of world files that represent factions.
+   * Faction simulation is not implemented; this is the extension point.
+   */
+  factionIds: string[];
+  start: StoryStart;
+}
+
+/**
+ * Authoring document. Fields are vault records:
+ * - world → world/world.json plus Markdown lore
+ * - narratorInstructions → gm/instructions.md
+ * - story → world/story.json
+ */
+export interface StoryPackage {
+  specVersion: typeof STORY_SPEC_VERSION;
+  world: World;
+  narratorInstructions: string;
+  story: StoryManifest;
+}
+
+export interface SpecIssue {
+  path: string;
+  message: string;
+  hint: string;
+}
+
+export interface ValidationResult {
+  ok: boolean;
+  issues: SpecIssue[];
+}
+
+export class AuthoringError extends Error {
+  readonly issues: SpecIssue[];
+
+  constructor(message: string, issues: SpecIssue[] = []) {
+    super(message);
+    this.name = "AuthoringError";
+    this.issues = issues;
+  }
+}
+
+export function emptyRules(): StoryRules {
+  return { principles: [], situational: [] };
+}
+
+export function emptyStart(playerCharacterId = "", locationId: string | null = null): StoryStart {
+  return {
+    playerCharacterId,
+    locationId,
+    timeLabel: "Day 1",
+    participantIds: playerCharacterId ? [playerCharacterId] : [],
+    knowledge: [],
+  };
+}

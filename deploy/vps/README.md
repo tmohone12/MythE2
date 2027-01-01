@@ -35,3 +35,15 @@ After editing `.env`, rebuild or restart the app so it picks up the new values:
 ```bash
 docker compose up -d --build
 ```
+
+## Optional MCP authoring server
+
+`docker compose up` still starts only the web app. To let an AI agent build stories against the same library volume, set `MYTHE2_MCP_TOKEN` in `.env` and start the optional profile:
+
+```bash
+docker compose --profile mcp up -d --build
+```
+
+The MCP HTTP server is published on `127.0.0.1:3310` by default. The process inside the container binds beyond localhost, so it will not start without the token. Clients send `Authorization: Bearer <token>` to `/mcp`.
+
+To reach MCP over Tailscale, publish `3310` on this host's Tailscale IP instead of `127.0.0.1`, keep the token, and leave the port off the public internet. See `docs/AUTHORING.md`.

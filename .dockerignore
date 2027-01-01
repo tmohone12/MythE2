@@ -5,6 +5,8 @@ node_modules
 coverage
 *.md
 !deploy/vps/README.md
+!docs/STORY_SPEC.md
+!docs/AUTHORING.md
 .env
 .env.*
 !.env.example

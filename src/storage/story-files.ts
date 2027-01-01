@@ -97,7 +97,7 @@ function prefix<T>(left:T[], right:T[]) {
   return i;
 }
 
-export async function saveSceneFiles(tx: StoryIO, world: World, story: StoryRecord, messages: StoryMessage[], expected: string | null, request?: { id: string; fingerprint: string }) {
+export async function saveSceneFiles(tx: StoryIO, world: World, story: StoryRecord, messages: StoryMessage[], expected: string | null, request?: { id: string; fingerprint: string }, authored?: InitialState) {
   const dir = `stories/${fileId(story.id)}`;
   const previous = await loadCampaign(tx, story.id);
   const existing = previous?.scene.story ?? null;
@@ -115,8 +115,13 @@ export async function saveSceneFiles(tx: StoryIO, world: World, story: StoryReco
   }
   let initial = previous?.initial;
   if (!initial) {
-    const seed = startScene(world,story.id,story.character_id,journal[0]?.origin ?? story.place_id).snapshot;
-    initial = {campaign:seed.campaigns[0],scene:seed.scenes[0],knowledge:seed.knowledge};
+    if (authored) {
+      restoreScene(world, story.id, story.character_id, story.place_id, journal, authored);
+      initial = authored;
+    } else {
+      const seed = startScene(world,story.id,story.character_id,journal[0]?.origin ?? story.place_id).snapshot;
+      initial = {campaign:seed.campaigns[0],scene:seed.scenes[0],knowledge:seed.knowledge};
+    }
     tx.write(`${dir}/initial.json`,json(initial));
   }
   const { snapshot } = restoreScene(world, story.id, story.character_id, story.place_id, journal, initial);

@@ -10,6 +10,8 @@ import { GM_INSTRUCTIONS } from "@/story/gm-tools";
 import { NARRATOR_PROVIDERS } from "@/story/provider-choice";
 import { createSampleWorld } from "@/world/seed";
 import type { World } from "@/world/types";
+import { authoredInitial } from "@/authoring/core";
+import { defaultManifest, readManifest } from "@/authoring/manifest";
 
 export function vault<T>(fn: (tx: VaultTx) => Promise<T>) {
   const root = resolve(process.env.MYTHE2_DATA_DIR?.trim() || ".mythe2");
@@ -73,8 +75,12 @@ export async function start(tx: VaultTx, id: string, characterId: string) {
   }
   const actor = world.files.find(item => item.id === characterId);
   if (!actor || !world.types.some(type => type.id === actor.typeId && type.designation === "character")) throw new Error("Unknown character.");
+  const manifest = (await readManifest(tx)) ?? null;
+  const start = manifest ?? defaultManifest(world);
+  const authoredPlace = manifest && characterId === start.start.playerCharacterId ? start.start.locationId : null;
+  const place_id = authoredPlace ?? (typeof actor.values.home === "string" ? actor.values.home : null);
   await saveSceneFiles(tx, world, {id,character_id:actor.id,character_name:actor.name,character_slug:actor.slug,
-    place_id:typeof actor.values.home === "string" ? actor.values.home : null,updated_at:new Date().toISOString()}, [], null);
+    place_id,updated_at:new Date().toISOString()}, [], null, undefined, authoredInitial(world, id, characterId, manifest));
 }
 
 export type Campaign = NonNullable<Awaited<ReturnType<typeof loadCampaign>>>;
