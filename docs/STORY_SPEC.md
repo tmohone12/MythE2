@@ -60,7 +60,7 @@ Built-in types:
 | `type-god` | definition | `explanation` |
 | `type-item` | none | `explanation` |
 
-Characters may also carry persona fields: `persona`, `voice`, `motives`, `fears`, `values`, `secrets`, `mood`, `currentGoal`, `disposition`, and `knowledgeBounds`. World files store the defaults. During play, `mood`, `currentGoal`, and `disposition` may change on the campaign through validated `update()`. Secrets are private GM direction: they can guide how that character acts, and they must never be narrated to the player or given to another character.
+Characters may also carry persona fields: `persona`, `voice`, `motives`, `fears`, `values`, `secrets`, `mood`, `currentGoal`, `disposition`, and `knowledgeBounds`. World files store the defaults. During play, `mood`, `currentGoal`, and `disposition` may change on the campaign through validated `update()`. Secrets are private GM direction: they can guide how that character acts, and they must never be narrated to the player or given to another character. A character's persona text must not mention another character's private belief or secret.
 
 Definitions, places, items, and houses may carry a short `summary`. The narrator prompt uses that summary, or complete sentences from the explanation. It never cuts a sentence in the middle.
 

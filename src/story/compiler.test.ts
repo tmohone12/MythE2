@@ -81,7 +81,7 @@ describe("scene context compiler", () => {
     const bystander = compileScene(record, SAMPLE_CAMPAIGN_ID, "char-aurion", "");
     expect(bystander.prompt).toContain("Aurion was raised in Emberhold.");
     expect(bystander.layers.beliefs).not.toContain("Harbor Compact");
-    expect(bystander.layers.npcs).toContain("promised to the Harbor Compact");
+    expect(bystander.layers.npcs).toContain("She promised the Emberglass blade to the Harbor Compact");
     expect(bystander.sources).toContain("know-lysara-promise");
   });
 

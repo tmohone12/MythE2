@@ -115,3 +115,64 @@ export function ensurePersonaFields(world: World): World {
 export function isPersonaStateKey(key: string): key is PersonaStateKey {
   return (PERSONA_STATE_KEYS as readonly string[]).includes(key);
 }
+
+const PERSONA_TEXT_KEYS = PERSONA_KEYS.filter((key) => key !== "secrets");
+const PRIVATE_HINT = /\b(private|secret|secrets|false belief|wrongly believes|holder-scoped)\b/i;
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function mentionsName(text: string, name: string): boolean {
+  const target = name.trim();
+  if (target.length < 3) return false;
+  if (new RegExp(`(^|[^a-zA-Z0-9])${escapeRegex(target)}([^a-zA-Z0-9]|$)`, "i").test(text)) return true;
+  const first = target.split(/\s+/)[0] ?? "";
+  return first.length >= 3 && new RegExp(`(^|[^a-zA-Z0-9])${escapeRegex(first)}([^a-zA-Z0-9]|$)`, "i").test(text);
+}
+
+function privateTextsFor(file: WorldFile, knowledge: { holderId: string; statement: string; visibility: string }[]): string[] {
+  const texts = [text(file.values, "secrets")];
+  for (const record of knowledge) {
+    if (record.holderId === file.id && record.visibility === "holder" && record.statement.trim()) {
+      texts.push(record.statement.trim());
+    }
+  }
+  return texts.filter(Boolean);
+}
+
+/** True when one character's persona text names another character's private belief or secret. */
+export function personaLeaksOtherPrivate(
+  world: World,
+  file: WorldFile,
+  knowledge: { holderId: string; statement: string; visibility: string }[] = [],
+): string | null {
+  const others = world.files.filter((item) => item.id !== file.id && world.types.find((type) => type.id === item.typeId)?.designation === "character");
+  for (const key of PERSONA_TEXT_KEYS) {
+    const value = text(file.values, key);
+    if (!value) continue;
+    for (const other of others) {
+      for (const secret of privateTextsFor(other, knowledge)) {
+        if (secret.length >= 12 && value.toLowerCase().includes(secret.toLowerCase())) {
+          return `${file.name}'s ${key} repeats ${other.name}'s private knowledge.`;
+        }
+      }
+      if (mentionsName(value, other.name) && PRIVATE_HINT.test(value)) {
+        return `${file.name}'s ${key} refers to ${other.name}'s private knowledge.`;
+      }
+    }
+  }
+  return null;
+}
+
+export function safePersonaText(
+  world: World,
+  file: WorldFile,
+  key: string,
+  knowledge: { holderId: string; statement: string; visibility: string }[] = [],
+): string {
+  const value = text(file.values, key);
+  if (!value || key === "secrets") return value;
+  const probe = { ...file, values: { ...file.values, [key]: value } };
+  return personaLeaksOtherPrivate(world, probe, knowledge) ? "" : value;
+}

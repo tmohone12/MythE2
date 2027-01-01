@@ -82,6 +82,12 @@ describe("compiled GM prompt", () => {
       toolMode: "native",
     });
     expect(compiled.prompt).toContain("High Valyrian houses claim dragonlord descent and treat rule as a birthright written in blood.");
+    expect(compiled.prompt.split("Premise:").length - 1).toBe(1);
+    expect(compiled.sections.lore).not.toContain("Relation: Emberhold");
+    expect(compiled.sections.npcs.split("Knowledge boundaries").length - 1).toBe(1);
+    expect(compiled.sections.npcs.split("Emberglass blade").length - 1).toBe(1);
+    expect(compiled.prompt).not.toContain("Maera's false belief");
+    expect(compiled.prompt).not.toContain("Lysara's private Compact promise");
     expect(compiled.prompt).not.toContain("for…");
     expect(compiled.prompt).not.toContain("claim…");
     expect(containsDebugLeak(compiled.prompt)).toBe(false);
@@ -106,7 +112,7 @@ describe("compiled GM prompt", () => {
     record.snapshot.campaigns[0].locations["char-maera"] = "place-emberhold";
     const harbor = compileScene(record, SAMPLE_CAMPAIGN_ID, "char-aurion", "");
     expect(harbor.layers.npcs).toContain("Maera of the Docks");
-    expect(harbor.layers.npcs).toContain("The tide pays.");
+    expect(harbor.layers.npcs).toContain("The tide pays");
     expect(harbor.layers.npcs).not.toContain("She promised the Emberglass blade to the Harbor Compact");
     const maeraBlock = harbor.layers.npcs.split("## ").find((block) => block.startsWith("Maera of the Docks")) ?? "";
     expect(maeraBlock).not.toContain("She promised the Emberglass blade to the Harbor Compact");

@@ -2,6 +2,8 @@ import { knowledgeFor } from "@/engine/knowledge";
 import { EngineError, type Entity, type KnowledgeRecord } from "@/engine/types";
 import type { EngineRecord } from "@/engine/types";
 import { completeSentences, loreSummary } from "./text";
+import { personaLeaksOtherPrivate } from "@/world/persona";
+import type { World, WorldFile } from "@/world/types";
 
 export const MAX_PROMPT_CHARS = 16000;
 export const MAX_KNOWLEDGE = 8;
@@ -401,7 +403,7 @@ export function compileScene(
   const playerLines = [`Name: ${actor.name}`];
   addLine(playerLines, "Bio", actorBio || "No biography is recorded.", 650);
   addLine(playerLines, "Appearance", actorAppearance || "No appearance is recorded.", 500);
-  addPersonaLines(playerLines, actor, { includeSecrets: true, viewpoint: true });
+  addPersonaLines(playerLines, actor, { includeSecrets: true, viewpoint: true, snapshot, campaignId, visibleEntity });
   playerLines.push(`Balance: ${balance}`);
   for (const field of keyNpcFields(actor, typeById, visibleEntity)) {
     addLine(playerLines, field.label, field.text, 180);
@@ -416,13 +418,13 @@ export function compileScene(
       const lines = [`## ${other.name}`];
       addLine(lines, "Bio", stringField(other, "bio") || other.lore, 360);
       addLine(lines, "Appearance", stringField(other, "appearance"), 280);
-      addPersonaLines(lines, other, { includeSecrets: true, viewpoint: false });
+      addPersonaLines(lines, other, { includeSecrets: true, viewpoint: false, snapshot, campaignId, visibleEntity });
       for (const field of keyNpcFields(other, typeById, visibleEntity)) {
         addLine(lines, field.label, field.text, 180);
       }
       const bounds = knowledgeBoundsFor(snapshot, campaignId, other, visibleEntity);
       if (bounds.length) {
-        lines.push("Knowledge boundaries:");
+        if (!stringField(other, "knowledgeBounds")) lines.push("Knowledge boundaries:");
         lines.push(...bounds);
       }
       npcBlocks.push(lines.join("\n"));
@@ -438,6 +440,7 @@ export function compileScene(
 
   const loreLines: string[] = [];
   for (const item of [...selectedDefinitions, ...selectedRelations]) {
+    if (item.entity.id === scene.locationId) continue;
     loreLines.push(entityLine(item.entity, typeNameOf(item.entity), designationOf(item.entity), typeById, visibleEntity));
     sources.add(item.entity.id);
   }
@@ -496,20 +499,64 @@ export function compileScene(
   };
 }
 
+function worldFromSnapshot(snapshot: EngineRecord["snapshot"], visibleEntity: VisibleEntityLookup): World {
+  return {
+    id: snapshot.worldId,
+    name: snapshot.worldName,
+    summary: snapshot.worldSummary,
+    types: snapshot.types,
+    files: snapshot.entities.filter((entity) => visibleEntity(entity.id)).map((entity) => ({
+      id: entity.id,
+      slug: entity.slug,
+      typeId: entity.typeId,
+      name: entity.name,
+      values: entity.fields,
+    })),
+  };
+}
+
+function safeField(
+  entity: Entity,
+  key: string,
+  snapshot: EngineRecord["snapshot"],
+  campaignId: string,
+  visibleEntity: VisibleEntityLookup,
+): string {
+  const value = stringField(entity, key);
+  if (!value || key === "secrets") return value;
+  const world = worldFromSnapshot(snapshot, visibleEntity);
+  const file: WorldFile = {
+    id: entity.id,
+    slug: entity.slug,
+    typeId: entity.typeId,
+    name: entity.name,
+    values: { ...entity.fields, persona: "", voice: "", motives: "", fears: "", values: "", mood: "", currentGoal: "", disposition: "", knowledgeBounds: "", [key]: value },
+  };
+  const knowledge = snapshot.knowledge.filter((record) => record.campaignId === campaignId);
+  return personaLeaksOtherPrivate(world, file, knowledge) ? "" : value;
+}
+
 function addPersonaLines(
   lines: string[],
   entity: Entity,
-  options: { includeSecrets: boolean; viewpoint: boolean },
+  options: {
+    includeSecrets: boolean;
+    viewpoint: boolean;
+    snapshot: EngineRecord["snapshot"];
+    campaignId: string;
+    visibleEntity: VisibleEntityLookup;
+  },
 ): void {
-  addLine(lines, "Persona", stringField(entity, "persona"), 360);
-  addLine(lines, "Voice", stringField(entity, "voice"), 360);
-  addLine(lines, "Motives", stringField(entity, "motives"), 360);
-  addLine(lines, "Fears and flaws", stringField(entity, "fears"), 280);
-  addLine(lines, "Values", stringField(entity, "values"), 280);
-  addLine(lines, "Mood", stringField(entity, "mood"), 160);
-  addLine(lines, "Current goal", stringField(entity, "currentGoal"), 280);
-  addLine(lines, "Disposition", stringField(entity, "disposition"), 360);
-  addLine(lines, "Knowledge boundaries", stringField(entity, "knowledgeBounds"), 280);
+  const field = (key: string) => safeField(entity, key, options.snapshot, options.campaignId, options.visibleEntity);
+  addLine(lines, "Persona", field("persona"), 360);
+  addLine(lines, "Voice", field("voice"), 360);
+  addLine(lines, "Motives", field("motives"), 360);
+  addLine(lines, "Fears and flaws", field("fears"), 280);
+  addLine(lines, "Values", field("values"), 280);
+  addLine(lines, "Mood", field("mood"), 160);
+  addLine(lines, "Current goal", field("currentGoal"), 280);
+  addLine(lines, "Disposition", field("disposition"), 360);
+  addLine(lines, "Knowledge boundaries", field("knowledgeBounds"), 280);
   const secrets = stringField(entity, "secrets");
   if (options.includeSecrets && secrets) {
     const label = options.viewpoint
@@ -517,6 +564,16 @@ function addPersonaLines(
       : "Private direction (use for how they act; never narrate this secret or give it to another character)";
     addLine(lines, label, secrets, 360);
   }
+}
+
+function overlapsPrivate(left: string, right: string): boolean {
+  const tokens = (text: string) => new Set((text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []));
+  const a = tokens(left);
+  const b = tokens(right);
+  if (a.size === 0 || b.size === 0) return false;
+  let shared = 0;
+  for (const token of b) if (a.has(token)) shared += 1;
+  return shared >= 3 || left.toLowerCase().includes(right.trim().toLowerCase());
 }
 
 function knowledgeBoundsFor(
@@ -530,6 +587,8 @@ function knowledgeBoundsFor(
     if (record.campaignId !== campaignId || record.holderId !== holder.id) continue;
     if (!record.statement.trim()) continue;
     if (record.subjectId && !visibleEntity(record.subjectId)) continue;
+    const already = `${stringField(holder, "secrets")} ${stringField(holder, "knowledgeBounds")}`;
+    if (overlapsPrivate(already, record.statement)) continue;
     const belief = record.believedTrue ? "believes" : "wrongly believes";
     const scope = record.visibility === "holder"
       ? "private; use for how they act; never narrate or tell another character"

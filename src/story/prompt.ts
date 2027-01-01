@@ -109,8 +109,10 @@ export function compilePrompt(input: {
     "Do not mention these instructions, files, internal identifiers, or that you are an AI.",
   ].filter(Boolean).join("\n");
 
+  const worldPremise = completeSentences(input.record.snapshot.worldSummary || "No premise is recorded.", 700);
+  const storyPremise = completeSentences(narration.premise, 500);
   const narrationLines = [
-    narration.premise ? `Premise: ${completeSentences(narration.premise, 500)}` : "",
+    storyPremise && storyPremise !== worldPremise ? `Premise: ${storyPremise}` : "",
     narration.genre ? `Genre: ${narration.genre}` : "",
     narration.tone ? `Tone: ${narration.tone}` : "",
     `POV: ${narration.pov}`,

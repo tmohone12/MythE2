@@ -166,7 +166,7 @@ export function createSampleWorld(): World {
         mood: "Guarded",
         currentGoal: "Learn who in Emberhold can be trusted without kneeling.",
         disposition: "Toward Lysara Vael: kin, wary of her politics, still loyal to the house.",
-        knowledgeBounds: "Knows Emberhold, House Vael custom, and that he was raised here. Does not know Lysara's private Compact promise.",
+        knowledgeBounds: "Knows Emberhold, House Vael custom, and that he was raised here.",
       }),
       file("char-lysara", "lysara", TYPE_CHARACTER, "Lysara Vael", {
         bio: "Lysara is Aurion's cousin and the sharper politician of House Vael. She keeps the family's alliances, reads every slight, and believes the coast can be ruled by marriage and memory as surely as by dragons.",
@@ -186,7 +186,7 @@ export function createSampleWorld(): World {
         mood: "Watchful",
         currentGoal: "Take Aurion's measure and keep the Emberglass matter quiet.",
         disposition: "Toward Aurion: cousin, useful, not yet trusted with house business.",
-        knowledgeBounds: "Knows house alliances and the Compact promise. Does not know Maera's false belief about the house motto unless she has heard it.",
+        knowledgeBounds: "Knows house alliances and the Compact promise.",
       }),
       file("char-maera", "maera", TYPE_CHARACTER, "Maera of the Docks", {
         bio: "Maera pilots river barges into the Glass Harbor and settles Compact disputes when the guild masters are slow. She has little patience for high blood and a long memory for anyone who pays a fair tide-price.",
@@ -205,7 +205,7 @@ export function createSampleWorld(): World {
         mood: "Brisk",
         currentGoal: "Get a fair hearing and a fair price before the evening tide.",
         disposition: "Toward high blood: skeptical. Toward anyone who pays fairly: reliable.",
-        knowledgeBounds: "Knows harbor law and barge work. Does not know House Vael's true motto or Lysara's Compact promise.",
+        knowledgeBounds: "Knows harbor law and barge work. Does not know House Vael's motto.",
       }),
       file("char-bren", "bren", TYPE_CHARACTER, "Bren of Highcairn", {
         bio: "Bren keeps the Highcairn cairn and speaks for his clan when lowlanders come asking for stone, guides, or oaths. He measures a visitor by whether they will stand in the wind without complaining.",

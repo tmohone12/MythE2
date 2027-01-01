@@ -5,6 +5,7 @@ import { writeWorldFiles, WorldFilesError, type WorldIO } from "@/storage/world-
 import { isWorld } from "@/world/guard";
 import { getFile, getType } from "@/world/lookup";
 import type { World } from "@/world/types";
+import { personaLeaksOtherPrivate } from "@/world/persona";
 import { validateFileValues, WorldError } from "@/world/validate";
 import { issue } from "./issues";
 import {
@@ -212,6 +213,18 @@ export function validateStoryPackage(input: unknown): ValidationResult {
     } catch (error) {
       const message = error instanceof WorldError ? error.message : "Invalid file values.";
       issues.push(issue(`world.files[id=${file.id}]`, message, "Fill required fields and point references at existing files of the correct type."));
+    }
+    if (type.designation === "character") {
+      const leak = personaLeaksOtherPrivate(
+        world,
+        file,
+        isRecord(input.story) && isRecord(input.story.start) && Array.isArray(input.story.start.knowledge)
+          ? input.story.start.knowledge as { holderId: string; statement: string; visibility: string }[]
+          : [],
+      );
+      if (leak) {
+        issues.push(issue(`world.files[id=${file.id}]`, leak, "Keep each character's persona about what that character knows. Do not mention another character's private belief or secret."));
+      }
     }
   }
   if (isRecord(input.story) || input.story !== undefined) {
