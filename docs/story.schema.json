@@ -221,14 +221,14 @@
         },
         "types": {
           "type": "array",
-          "maxItems": 200,
+          "maxItems": 500,
           "items": {
             "$ref": "#/$defs/FileType"
           }
         },
         "files": {
           "type": "array",
-          "maxItems": 500,
+          "maxItems": 5000,
           "items": {
             "$ref": "#/$defs/WorldFile"
           }

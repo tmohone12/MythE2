@@ -1,3 +1,4 @@
+import { MAX_WORLD_FILES, MAX_WORLD_TYPES } from "./limits";
 import type { World } from "./types";
 
 export function isWorld(value: unknown): value is World {
@@ -9,7 +10,7 @@ export function isWorld(value: unknown): value is World {
     typeof world.summary === "string" &&
     Array.isArray(world.types) &&
     Array.isArray(world.files) &&
-    world.types.length <= 200 &&
-    world.files.length <= 500
+    world.types.length <= MAX_WORLD_TYPES &&
+    world.files.length <= MAX_WORLD_FILES
   );
 }
