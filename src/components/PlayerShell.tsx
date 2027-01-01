@@ -9,6 +9,7 @@ export function PlayerShell({ children }: { children: React.ReactNode }) {
         </Link>
         <nav>
           <Link href="/">World</Link>
+          <Link href="/play">Play</Link>
           <Link href="/builder" className="quiet-link">
             Builder
           </Link>

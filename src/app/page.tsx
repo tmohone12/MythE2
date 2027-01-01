@@ -15,7 +15,12 @@ export default async function HomePage() {
         <p className="kicker">Sample world</p>
         <h1>{world.name}</h1>
         <p className="lede">{world.summary}</p>
-        <p className="meta">Open a character to read who they are, and the shared race, culture, and gods they carry.</p>
+        <p className="meta">Open a character to read who they are, or play a story as them.</p>
+        <div className="actions">
+          <Link className="button" href="/play">
+            Play a story
+          </Link>
+        </div>
 
         <h2>Characters</h2>
         <div className="list">

@@ -6,6 +6,7 @@ import { createFile, createType, deleteFile, deleteType, updateFile, updateType 
 import { getFile, getType } from "@/world/lookup";
 import { WorldError } from "@/world/validate";
 import { typeDraftFromForm, valuesFromForm } from "./forms";
+import { saveNarratorSettings } from "./narrator-settings";
 import { loadWorld, mutateWorld, restoreSampleWorld } from "./store";
 
 export interface ActionState {
@@ -129,6 +130,22 @@ export async function restoreSampleAction(): Promise<void> {
   await restoreSampleWorld();
   refreshWorld();
   redirect("/builder");
+}
+
+export async function saveNarratorAction(formData: FormData): Promise<void> {
+  await saveNarratorSettings({
+    provider: String(formData.get("provider") ?? "auto"),
+    openaiKey: String(formData.get("openaiKey") ?? ""),
+    xaiKey: String(formData.get("xaiKey") ?? ""),
+    anthropicKey: String(formData.get("anthropicKey") ?? ""),
+    googleKey: String(formData.get("googleKey") ?? ""),
+    clearOpenai: formData.get("clearOpenai") === "on",
+    clearXai: formData.get("clearXai") === "on",
+    clearAnthropic: formData.get("clearAnthropic") === "on",
+    clearGoogle: formData.get("clearGoogle") === "on",
+  });
+  refreshWorld();
+  redirect("/builder/narrator");
 }
 
 function isRedirect(error: unknown): boolean {

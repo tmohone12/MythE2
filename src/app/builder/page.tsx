@@ -20,6 +20,9 @@ export default async function BuilderHomePage() {
         <Link className="button" href="/builder/types/new">
           New file type
         </Link>
+        <Link className="button" href="/builder/narrator">
+          Narrator
+        </Link>
         <form action={restoreSampleAction}>
           <button className="button" type="submit">
             Restore sample world

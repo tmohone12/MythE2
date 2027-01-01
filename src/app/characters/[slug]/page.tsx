@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DefinitionBlocks, LinkedBlocks } from "@/components/DefinitionBlocks";
 import { PlayerShell } from "@/components/PlayerShell";
+import { StartStoryButton } from "@/components/StartStoryButton";
 import { loadWorld } from "@/server/store";
 import { getFileBySlug, getType } from "@/world/lookup";
 import { characterPage } from "@/world/resolve";
@@ -28,6 +29,7 @@ export default async function CharacterPage({
         <p className="meta">
           {[race?.name, culture?.name].filter(Boolean).join(" · ")}
         </p>
+        <StartStoryButton characterSlug={file.slug} label={`Play as ${page.name}`} />
 
         <h2>Bio</h2>
         <p className="prose narration">{page.bio}</p>
