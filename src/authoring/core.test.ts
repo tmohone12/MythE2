@@ -87,6 +87,24 @@ describe("authoring core", () => {
     });
   });
 
+  it("starts a non-default character with the authored knowledge", async () => {
+    await importStory(dir, EXAMPLE_STORY);
+    await startCampaign(dir, { id: "clerk-night", characterId: "char-ioren" });
+    await withVault(dir, async (tx) => {
+      const campaign = await loadCampaign(tx, "clerk-night");
+      expect(campaign?.initial.knowledge.some((item) => item.id === "know-ioren-lamp")).toBe(true);
+    });
+  });
+
+  it("records old and new story settings in the ledger", async () => {
+    await importStory(dir, EXAMPLE_STORY);
+    const log = await vaultText("world/changes.jsonl");
+    expect(log).toContain("\"kind\":\"story_saved\"");
+    expect(log).toContain("\"previous\"");
+    expect(log).toContain("\"next\"");
+    expect(log).toContain("know-ioren-lamp");
+  });
+
   it("builds a small world through create and then validates it", async () => {
     await initStory(dir, "blank");
     await createRecord(dir, {

@@ -4,6 +4,7 @@ import { GM_INSTRUCTIONS } from "@/story/gm-tools";
 import type { VaultTx } from "@/storage/transaction";
 import { json } from "@/storage/story-files";
 import {
+  AuthoringError,
   emptyRules,
   emptyStart,
   FACTION_TYPE_ID,
@@ -44,8 +45,16 @@ export function defaultManifest(world: World): StoryManifest {
   };
 }
 
-export function parseManifest(raw: unknown): StoryManifest | null {
-  if (!isRecord(raw) || raw.specVersion !== STORY_SPEC_VERSION) return null;
+export function parseManifest(raw: unknown): StoryManifest {
+  if (!isRecord(raw) || raw.specVersion !== STORY_SPEC_VERSION) {
+    throw new AuthoringError("Story settings are unreadable.", [
+      {
+        path: "world/story.json",
+        message: "world/story.json is missing a supported specVersion or is not an object.",
+        hint: "Repair world/story.json or import a valid story package. Do not leave a damaged story file in the vault.",
+      },
+    ]);
+  }
   return raw as unknown as StoryManifest;
 }
 
@@ -54,8 +63,15 @@ export async function readManifest(tx: VaultTx): Promise<StoryManifest | null> {
   if (raw === null) return null;
   try {
     return parseManifest(JSON.parse(raw));
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof AuthoringError) throw error;
+    throw new AuthoringError("Story settings are unreadable.", [
+      {
+        path: "world/story.json",
+        message: "world/story.json is not valid JSON.",
+        hint: "Repair world/story.json or import a valid story package.",
+      },
+    ]);
   }
 }
 
@@ -88,7 +104,13 @@ export function composeNarratorInstructions(base: string, story: StoryManifest |
   }
   const text = parts.filter(Boolean).join("\n\n");
   if (text.length > MAX_NARRATOR_INSTRUCTIONS) {
-    return text.slice(0, MAX_NARRATOR_INSTRUCTIONS);
+    throw new AuthoringError("Narrator instructions are too long.", [
+      {
+        path: "narratorInstructions",
+        message: `Combined narrator instructions are ${text.length} characters.`,
+        hint: `Keep gm/instructions.md plus premise, tone, genre, and rules at or under ${MAX_NARRATOR_INSTRUCTIONS} characters.`,
+      },
+    ]);
   }
   return text;
 }

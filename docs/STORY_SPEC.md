@@ -141,6 +141,8 @@ Export writes:
 
 Import accepts `story.json` or that directory. Markdown files override the matching long-text fields.
 
+Exports include secrets. `story.start.knowledge` can hold private beliefs, and narrator instructions may contain private direction. Do not publish an export directory.
+
 ## Complete example
 
 ```json

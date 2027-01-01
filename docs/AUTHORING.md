@@ -22,6 +22,8 @@ Templates: `blank`, `ember`, `example`.
 
 `validate` is a dry run. It prints each problem with a path and a fix. A failed import or update leaves the vault unchanged. Importing the same package again reports that nothing changed.
 
+Exports include secrets: private knowledge, narrator instructions, and any hidden lore in the vault. Keep export directories private.
+
 `--json` prints machine-readable output.
 
 The vault path defaults to `MYTHE2_DATA_DIR`, then `.mythe2`. Stop the web app before a long authoring session if you want a single writer, or rely on the vault lock.
@@ -43,6 +45,10 @@ MYTHE2_DATA_DIR=/absolute/path/to/vault npm run mcp:http
 ```
 
 HTTP listens on `http://127.0.0.1:3310/mcp` unless you set `MYTHE2_MCP_HOST` and `MYTHE2_MCP_PORT`. If a bearer token is set in `MYTHE2_MCP_TOKEN`, every HTTP request must send `Authorization: Bearer <token>`. If the server binds beyond localhost, it refuses to start without that token.
+
+HTTP requests must use an allowed Host header: localhost, `127.0.0.1`, `::1`, the bind host, or a host listed in `MYTHE2_MCP_ALLOWED_HOSTS`. A browser Origin, when present, must also be allowed. Request bodies larger than 1 MB are rejected.
+
+MCP import and export paths must stay inside `MYTHE2_MCP_PATH_ROOT`, which defaults to the process working directory.
 
 ### Tools
 

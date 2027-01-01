@@ -5,6 +5,7 @@ services:
     build:
       context: ../..
       dockerfile: deploy/vps/Dockerfile
+      target: runner
     restart: unless-stopped
     volumes:
       - library:/var/lib/mythe2

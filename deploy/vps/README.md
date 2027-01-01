@@ -44,6 +44,6 @@ docker compose up -d --build
 docker compose --profile mcp up -d --build
 ```
 
-The MCP HTTP server is published on `127.0.0.1:3310` by default. The process inside the container binds beyond localhost, so it will not start without the token. Clients send `Authorization: Bearer <token>` to `/mcp`.
+The MCP HTTP server is published on `127.0.0.1:3310` by default. The process inside the container binds beyond localhost, so it will not start without the token. Clients send `Authorization: Bearer <token>` to `/mcp`. The default Compose app build uses the `runner` image stage, so `docker compose up` still starts the game rather than the MCP server.
 
 To reach MCP over Tailscale, publish `3310` on this host's Tailscale IP instead of `127.0.0.1`, keep the token, and leave the port off the public internet. See `docs/AUTHORING.md`.

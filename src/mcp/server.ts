@@ -25,6 +25,7 @@ import { STORY_JSON_SCHEMA } from "@/authoring/schema";
 import { isTemplateName } from "@/authoring/template";
 import type { Designation, FieldValues } from "@/world/types";
 import type { TypeFieldInput } from "@/world/ops";
+import { resolveInsideRoot, resolveMcpPathRoot } from "./paths";
 
 const fieldValues = z.record(z.string(), z.union([z.string(), z.number(), z.array(z.string()), z.null()]));
 
@@ -57,7 +58,7 @@ async function specMarkdown(): Promise<string> {
   return "Read docs/STORY_SPEC.md in the MythE2 repository. The JSON Schema is also available as the story-schema resource.";
 }
 
-export function createAuthoringServer(vaultPath = resolveVaultPath()): McpServer {
+export function createAuthoringServer(vaultPath = resolveVaultPath(), pathRoot = resolveMcpPathRoot()): McpServer {
   const server = new McpServer({ name: "mythe2", version: "0.1.0" });
 
   server.registerResource(
@@ -137,17 +138,17 @@ export function createAuthoringServer(vaultPath = resolveVaultPath()): McpServer
     "import_story",
     {
       title: "Import a story package",
-      description: "Validate and write a whole story package through the vault lock and ledger. Re-importing the same package is idempotent. Invalid packages leave the vault unchanged.",
+      description: "Validate and write a whole story package through the vault lock and ledger. Re-importing the same package is idempotent. Invalid packages leave the vault unchanged. Filesystem paths must stay inside MYTHE2_MCP_PATH_ROOT. Exports and packages include secrets such as private knowledge.",
       inputSchema: z.object({
         package: z.unknown().optional().describe("Story package object with specVersion, world, narratorInstructions, and story."),
-        path: z.string().optional().describe("Optional filesystem path to story.json or an export directory with JSON and Markdown."),
+        path: z.string().optional().describe("Optional path under MYTHE2_MCP_PATH_ROOT to story.json or an export directory with JSON and Markdown."),
       }),
     },
     async ({ package: pkg, path: sourcePath }) => run(() => {
       if (pkg === undefined && !sourcePath) {
         throw new Error("Provide package JSON or a path to a story package.");
       }
-      return importStory(vaultPath, sourcePath ?? pkg);
+      return importStory(vaultPath, sourcePath ? resolveInsideRoot(pathRoot, sourcePath, "path") : pkg);
     }),
   );
 
@@ -155,12 +156,12 @@ export function createAuthoringServer(vaultPath = resolveVaultPath()): McpServer
     "export_story",
     {
       title: "Export the current story",
-      description: "Return the current story package. Optionally write JSON plus Markdown to a directory.",
+      description: "Return the current story package. Optionally write JSON plus Markdown to a directory under MYTHE2_MCP_PATH_ROOT. The export includes secrets such as private knowledge and narrator instructions.",
       inputSchema: z.object({
-        outDir: z.string().optional().describe("Optional directory for story.json and Markdown lore files."),
+        outDir: z.string().optional().describe("Optional directory under MYTHE2_MCP_PATH_ROOT for story.json and Markdown lore files."),
       }),
     },
-    async ({ outDir }) => run(() => exportStory(vaultPath, outDir)),
+    async ({ outDir }) => run(() => exportStory(vaultPath, outDir ? resolveInsideRoot(pathRoot, outDir, "outDir") : undefined)),
   );
 
   server.registerTool(
@@ -293,8 +294,8 @@ export function createAuthoringServer(vaultPath = resolveVaultPath()): McpServer
   return server;
 }
 
-export async function serveStdio(vaultPath = resolveVaultPath()): Promise<void> {
-  const server = createAuthoringServer(vaultPath);
+export async function serveStdio(vaultPath = resolveVaultPath(), pathRoot = resolveMcpPathRoot()): Promise<void> {
+  const server = createAuthoringServer(vaultPath, pathRoot);
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }

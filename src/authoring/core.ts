@@ -125,9 +125,15 @@ async function commitWorld(tx: VaultTx, next: World, kind: string): Promise<void
 async function commitPackage(tx: VaultTx, pkg: StoryPackage, kind: string): Promise<{ unchanged: boolean }> {
   const existingWorld = await readWorldFiles(tx);
   if (existingWorld) {
-    const current = canonicalPackage(await readStoryPackage(tx, existingWorld));
-    if (isDeepStrictEqual(current, canonicalPackage(pkg))) return { unchanged: true };
+    try {
+      const current = canonicalPackage(await readStoryPackage(tx, existingWorld));
+      if (isDeepStrictEqual(current, canonicalPackage(pkg))) return { unchanged: true };
+    } catch {
+      // A damaged story.json is replaced by this validated import.
+    }
   }
+  const previousInstructions = existingWorld ? await tx.read("gm/instructions.md") : null;
+  const previousStory = existingWorld ? await tx.read("world/story.json") : null;
   await commitWorld(tx, pkg.world, kind);
   writeNarratorInstructions(tx, pkg.narratorInstructions);
   writeManifest(tx, pkg.story);
@@ -137,6 +143,14 @@ async function commitPackage(tx: VaultTx, pkg: StoryPackage, kind: string): Prom
     worldId: pkg.world.id,
     at: new Date().toISOString(),
     specVersion: pkg.specVersion,
+    previous: {
+      narratorInstructions: previousInstructions,
+      story: previousStory ? JSON.parse(previousStory) as unknown : null,
+    },
+    next: {
+      narratorInstructions: pkg.narratorInstructions,
+      story: pkg.story,
+    },
   });
   return { unchanged: false };
 }
@@ -378,6 +392,10 @@ export function authoredInitial(world: World, storyId: string, characterId: stri
   const record = startScene(world, storyId, characterId, locationId);
   const campaign = record.snapshot.campaigns[0];
   const scene = record.snapshot.scenes[0];
+  record.snapshot.knowledge = manifest.start.knowledge.map((item) => ({
+    ...item,
+    campaignId: campaign.id,
+  }));
   if (characterId === manifest.start.playerCharacterId) {
     if (locationId) {
       scene.locationId = locationId;
@@ -385,12 +403,6 @@ export function authoredInitial(world: World, storyId: string, characterId: stri
     }
     scene.timeLabel = manifest.start.timeLabel;
     scene.participantIds = [...manifest.start.participantIds];
-    record.snapshot.knowledge = manifest.start.knowledge.map((item) => ({
-      ...item,
-      campaignId: campaign.id,
-    }));
-  } else {
-    record.snapshot.knowledge = [];
   }
   return {
     campaign,
