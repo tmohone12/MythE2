@@ -6,6 +6,7 @@ import { useAppData } from "@/components/AppData";
 import { charactersIn, placesIn } from "@/world/resolve";
 import { filesOfType, textValue } from "@/world/lookup";
 import { TYPE_BLOODLINE } from "@/world/builtins";
+import { PlaceTree } from "@/components/PlaceTree";
 
 export default function HomePage() {
   const { world, stories, ready, error } = useAppData();
@@ -77,14 +78,7 @@ export default function HomePage() {
 
         <h2>Places</h2>
         {places.length > 0 ? (
-          <div className="card-grid">
-            {places.map((place) => (
-              <Link key={place.id} className="card" href={`/places/${place.slug}`}>
-                <strong>{place.name}</strong>
-                <span>{textValue(place, "explanation")}</span>
-              </Link>
-            ))}
-          </div>
+          <PlaceTree world={world} hrefFor={(slug) => `/places/${slug}`} showSummary />
         ) : (
           <p className="empty-state">No places yet.</p>
         )}

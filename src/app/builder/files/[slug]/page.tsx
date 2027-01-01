@@ -32,6 +32,7 @@ export default function EditFilePage({ params }: { params: Promise<{ slug: strin
         type={type}
         file={file}
         optionsByType={optionsByType(world, file.id)}
+        world={world}
         submitLabel="Save changes"
         onSave={async (formData) => {
           try {

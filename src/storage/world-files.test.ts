@@ -413,6 +413,26 @@ describe("world file storage", () => {
       coast.values.parent = "place-coast";
     });
     expect(() => writeWorldFiles(memoryIO(), selfRef)).toThrow();
+
+    const cycle = sampleWith((world) => {
+      const coast = world.files.find((file) => file.id === "place-coast")!;
+      coast.values.parent = "place-emberhold";
+    });
+    expect(() => writeWorldFiles(memoryIO(), cycle)).toThrow(/cycle|within itself/i);
+  });
+
+  it("loads an older world whose places have no kind field", async () => {
+    const io = memoryIO();
+    const world = createSampleWorld();
+    const placeType = world.types.find((type) => type.id === "type-place")!;
+    placeType.fields = placeType.fields.filter((field) => field.key !== "kind");
+    for (const file of world.files) {
+      if (file.typeId === "type-place") delete file.values.kind;
+    }
+    writeWorldFiles(io, world);
+    const loaded = await readWorldFiles(io);
+    expect(loaded?.files.find((file) => file.id === "place-emberhold")?.values.parent).toBe("place-coast");
+    expect(loaded?.types.find((type) => type.id === "type-place")?.fields.some((field) => field.key === "kind")).toBe(false);
   });
 
   it("rejects dangling and wrong-type references found in a manifest", async () => {

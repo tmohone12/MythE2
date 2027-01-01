@@ -1,5 +1,6 @@
 import { FIELD_KINDS, type FieldDef, type FieldValue, type FieldValues, type FileType, type World } from "./types";
 import { getFile, getType } from "./lookup";
+import { isPlaceKind, wouldCreatePlaceCycle } from "./places";
 
 export class WorldError extends Error {
   constructor(message: string) {
@@ -84,6 +85,14 @@ function assertReference(
     // A place may sit within another place, but not within itself.
     throw new WorldError(`${field.label} cannot point at the same file.`);
   }
+  if (
+    selfId &&
+    field.key === "parent" &&
+    getType(world, field.targetTypeId ?? "")?.designation === "place" &&
+    wouldCreatePlaceCycle(world, selfId, fileId)
+  ) {
+    throw new WorldError("A place cannot sit within itself, even through another place.");
+  }
 }
 
 export function validateFileValues(
@@ -102,6 +111,18 @@ export function validateFileValues(
     }
     if (field.kind === "referenceList" && Array.isArray(value)) {
       for (const id of value) assertReference(world, field, id, selfId);
+    }
+    if (field.key === "kind" && type.designation === "place" && typeof value === "string" && value.trim()) {
+      if (!isPlaceKind(value.trim().toLowerCase())) {
+        throw new WorldError("Kind must be region, realm, city, district, building, room, wilderness, or other.");
+      }
+    }
+  }
+
+  if (selfId && type.designation === "place") {
+    const parent = values.parent;
+    if (typeof parent === "string" && parent && wouldCreatePlaceCycle(world, selfId, parent)) {
+      throw new WorldError("A place cannot sit within itself, even through another place.");
     }
   }
 }

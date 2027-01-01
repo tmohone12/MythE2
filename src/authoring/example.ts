@@ -52,6 +52,7 @@ export const EXAMPLE_STORY: StoryPackage = {
         values: {
           explanation: "The Tidefolk port at the river mouth. Green lamps burn at dusk.",
           parent: null,
+          kind: "city",
         },
       },
       {
@@ -62,6 +63,7 @@ export const EXAMPLE_STORY: StoryPackage = {
         values: {
           explanation: "A quiet hall of glass lamps above the harbor office. Each lamp holds a sworn oath.",
           parent: "place-harbor",
+          kind: "building",
         },
       },
       {

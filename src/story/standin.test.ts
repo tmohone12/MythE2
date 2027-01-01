@@ -10,7 +10,7 @@ const context: NarratorContext = {
     bio: "Aurion is a dragonblood heir.",
     appearance: "Tall and spare.",
   },
-  place: { name: "Emberhold", explanation: "Emberhold is a citadel of fused black stone above the sea." },
+  place: { name: "Emberhold", explanation: "Emberhold is a citadel of fused black stone above the sea.", path: "Emberhold, in The Ember Coast", nearby: ["The Ember Coast", "The High Hall"] },
   definitions: [],
   nearby: [{ name: "Lysara Vael", bio: "A cousin.", appearance: "Sharp-eyed." }],
 };

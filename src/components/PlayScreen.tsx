@@ -8,6 +8,7 @@ import { formatPlayerAction, parseComposerCommand, type ActionMode } from "@/sto
 import { newId } from "@/world/ids";
 import { StoryText } from "./StoryText";
 import { PortraitPanel } from "./PortraitPanel";
+import { placePathLabel, worldPlaceLookup } from "@/world/places";
 
 const PLACEHOLDERS: Record<ActionMode, string> = {
   do: "What do you do?",
@@ -56,6 +57,7 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
   const [current, setCurrent] = useState(initial);
   const {story, messages, latest} = current;
   const placeId = story.place_id;
+  const placePath = placeId ? placePathLabel(worldPlaceLookup(world), placeId) : "";
   const receipt = latest?.receipt;
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<ActionMode>("do");
@@ -198,7 +200,10 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
           <span />
           <span />
         </button>
-        <p className="play-title">{story.character_name}</p>
+        <div className="play-heading">
+          <p className="play-title">{story.character_name}</p>
+          {placePath ? <p className="play-place">{placePath}</p> : null}
+        </div>
         <div className="play-tools">
           <button className="text-button" type="button" onClick={() => void onUndo()} disabled={!canUndo}>
             Undo
@@ -239,8 +244,10 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
               >
                 {message.action_mode && message.action_mode !== "story" ? (
                   <span className="action-tag">{message.action_mode === "say" ? "Say" : "Do"}</span>
+                ) : message.action_mode === "story" ? (
+                  <span className="action-tag">Story</span>
                 ) : null}
-                {message.content}
+                <span className="player-line-text">{message.content}</span>
               </p>
             ) : (
               <StoryText key={message.id} text={message.content} />
@@ -250,7 +257,7 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
           {busy && !live ? <p className="note">The story is writing…</p> : null}
           {receipt && latest && !busy ? (
             <details className="turn-receipt">
-              <summary>Day {receipt.day} · {world.files.find(file => file.id === placeId)?.name} · {receipt.marks} marks · Inspect turn</summary>
+              <summary>Day {receipt.day} · {placePath || world.files.find(file => file.id === placeId)?.name} · {receipt.marks} marks · Inspect turn</summary>
               <p>{receipt.model} · {receipt.version} · {receipt.calls} model calls · {receipt.elapsedMs} ms</p>
               <p>Tools: {receipt.tools.join(", ") || "None"} · {receipt.historyIds.length} recent messages</p>
               <p>Sources: {receipt.sources.join(", ") || "None"} · {receipt.omitted} omitted</p>

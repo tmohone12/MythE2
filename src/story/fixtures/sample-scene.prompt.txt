@@ -26,8 +26,10 @@ Premise: A narrow sea of black cliffs, dragon-forges, and river harbors. Old blo
 World rules: Race determines biology. Bloodline determines inherited potential. Culture shapes worldview. Experience determines individual knowledge and ability. Never assume a character knows their ancestors' customs, magic or lore just because of their blood.
 
 ## Current scene
-Place: Emberhold
+Place: Emberhold, in The Ember Coast
+Place kind: city
 Place summary: Emberhold is a black-stone citadel where High Valyrian houses keep halls above never-cooling forges.
+Nearby places: The Ember Coast, The High Hall, Highcairn, The Glass Harbor
 Calendar: Day 1
 Time: Day 1, evening
 Present: Aurion, Lysara Vael

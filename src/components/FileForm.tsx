@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import type { FieldDef, FileType, WorldFile } from "@/world/types";
+import { PLACE_KINDS, parentPickerOptions } from "@/world/places";
+import type { FieldDef, FileType, World, WorldFile } from "@/world/types";
 
 type Option = { id: string; name: string };
 
@@ -14,12 +15,14 @@ export function FileForm({
   type,
   file,
   optionsByType,
+  world,
   onSave,
   submitLabel,
 }: {
   type: FileType;
   file?: WorldFile;
   optionsByType: Record<string, Option[]>;
+  world?: World;
   onSave: (formData: FormData) => Promise<FormSaveResult>;
   submitLabel: string;
 }) {
@@ -54,7 +57,14 @@ export function FileForm({
           key={field.key}
           field={field}
           file={file}
-          options={field.targetTypeId ? (optionsByType[field.targetTypeId] ?? []) : []}
+          type={type}
+          options={
+            field.key === "parent" && type.designation === "place" && world
+              ? parentPickerOptions(world, file?.id)
+              : field.targetTypeId
+                ? (optionsByType[field.targetTypeId] ?? [])
+                : []
+          }
         />
       ))}
       {error ? <p className="error">{error}</p> : null}
@@ -71,13 +81,31 @@ export function FileForm({
 function FieldInput({
   field,
   file,
+  type,
   options,
 }: {
   field: FieldDef;
   file?: WorldFile;
+  type: FileType;
   options: Option[];
 }) {
   const value = file?.values[field.key];
+  if (field.key === "kind" && type.designation === "place") {
+    return (
+      <label>
+        Kind
+        <select name={field.key} defaultValue={typeof value === "string" ? value : ""}>
+          <option value="">None</option>
+          {PLACE_KINDS.map((kind) => (
+            <option key={kind} value={kind}>
+              {kind}
+            </option>
+          ))}
+        </select>
+        <span className="note">Optional. Use region, realm, city, district, building, room, wilderness, or other.</span>
+      </label>
+    );
+  }
   if (field.kind === "longtext") {
     return (
       <label>
@@ -111,6 +139,11 @@ function FieldInput({
             </option>
           ))}
         </select>
+        {field.key === "parent" && type.designation === "place" ? (
+          <span className="note">
+            Choose the larger place this sits inside. Create the parent first, then the child.
+          </span>
+        ) : null}
       </label>
     );
   }

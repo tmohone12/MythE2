@@ -5,6 +5,12 @@ import type { EngineRecord } from "@/engine/types";
 import { completeSentences, loreSummary } from "./text";
 import { bloodlineIdsOf, socialRankOf, WORLD_BLOODLINE_RULE } from "@/world/bloodline";
 import { personaLeaksOtherPrivate } from "@/world/persona";
+import {
+  ancestorPlaces,
+  formatPlacePath,
+  nearbyPlaceNamesFromNodes,
+  type PlaceNode,
+} from "@/world/places";
 import type { World, WorldFile } from "@/world/types";
 
 export const MAX_PROMPT_CHARS = 16000;
@@ -410,9 +416,23 @@ export function compileScene(
   ];
 
   const locationSummary = loreSummary(stringField(location, "summary"), stringField(location, "explanation") || location.lore, 280);
+  const placeNodes: PlaceNode[] = snapshot.entities
+    .filter((entity) => designationOf(entity) === "place" && isVisible(entity, scene.id))
+    .map((entity) => ({
+      id: entity.id,
+      name: entity.name,
+      parentId: typeof entity.fields.parent === "string" && entity.fields.parent ? entity.fields.parent : null,
+      kind: typeof entity.fields.kind === "string" ? entity.fields.kind : "",
+    }));
+  const placeLookup = (id: string) => placeNodes.find((node) => node.id === id);
+  const placePath = formatPlacePath(ancestorPlaces(placeLookup, location.id)) || location.name;
+  const nearbyPlaces = nearbyPlaceNamesFromNodes(placeNodes, location.id);
+  const placeKind = typeof location.fields.kind === "string" ? location.fields.kind.trim() : "";
   const sceneLines = [
-    `Place: ${location.name}`,
+    `Place: ${placePath}`,
+    placeKind ? `Place kind: ${placeKind}` : "",
     locationSummary ? `Place summary: ${locationSummary}` : "",
+    nearbyPlaces.length ? `Nearby places: ${nearbyPlaces.join(", ")}` : "",
     `Calendar: Day ${campaign.calendarDay}`,
     `Time: ${scene.timeLabel}`,
     `Present: ${participantEntities.map((item) => item.name).join(", ")}`,

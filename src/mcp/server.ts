@@ -91,7 +91,7 @@ export function createAuthoringServer(vaultPath = resolveVaultPath(), pathRoot =
     "get_story_spec",
     {
       title: "Get story spec",
-      description: "Return the story spec and JSON Schema. Call this first so later writes use real vault fields, stable ids, and references.",
+      description: "Return the story spec and JSON Schema. Call this first so later writes use real vault fields, stable ids, and references. Places nest through parent; create the outer place before its children.",
       inputSchema: z.object({}),
     },
     async () => textResult({ spec: await specMarkdown(), schema: STORY_JSON_SCHEMA }),
@@ -205,7 +205,7 @@ export function createAuthoringServer(vaultPath = resolveVaultPath(), pathRoot =
     "create_record",
     {
       title: "Create a world record",
-      description: "Create a typed world file. Prefer a stable id so later references can point at it. Cultures, races, bloodlines, gods, and places must exist before characters reference them.",
+      description: "Create a typed world file. Prefer a stable id so later references can point at it. Cultures, races, bloodlines, gods, and places must exist before characters reference them. Build places top-down: create the parent place first, then set child.parent to that id. Optional place kind is region, realm, city, district, building, room, wilderness, or other.",
       inputSchema: z.object({
         typeId: z.string().describe("File type id, for example type-character, type-place, type-culture, type-bloodline, type-god."),
         name: z.string(),

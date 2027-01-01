@@ -56,6 +56,8 @@ Built-in types:
 | --- | --- | --- |
 | `type-character` | character | `bio`, `appearance`, `race`, `culture` |
 | `type-place` | place | `explanation` |
+
+Optional place fields: `parent` (another place) and `kind` (`region`, `realm`, `city`, `district`, `building`, `room`, `wilderness`, `other`).
 | `type-race` | definition | `explanation` |
 | `type-bloodline` | definition | `explanation` |
 | `type-culture` | definition | `explanation` |
@@ -95,7 +97,13 @@ Character references:
 
 Older packages may omit `type-bloodline` and the character `bloodlines` and `socialRank` fields. They still load and validate. Create the bloodline file before a character points at it.
 
-Place `parent` points at another place. Long text is Markdown in the vault and a string in the package.
+Place `parent` points at another place. Nesting may go to any depth: a room sits in a building, a building in a district, a district in a city, a city in a realm or region. Build the chain top-down. Create the outer place first, then each child with `parent` set to the containing place. Do not invent a second geography model.
+
+Optional place `kind` is one of `region`, `realm`, `city`, `district`, `building`, `room`, `wilderness`, or `other`. Older places may omit `kind`. A place cannot be its own parent, and parent chains cannot cycle (`A` within `B` within `A`). `validate` reports those cycles.
+
+The narrator prompt names the current place with its full path, such as `Throne Room, in the Red Keep, King's Landing, Crownlands, Westeros`, plus a short list of nearby place names: the parent, children, and siblings. The play screen shows the same path.
+
+Long text is Markdown in the vault and a string in the package.
 
 Custom types are allowed. A house, guild, or other shared definition should be its own file, then referenced.
 
@@ -286,7 +294,8 @@ Exports include secrets. `story.start.knowledge` can hold private beliefs, and n
         "designation": "place",
         "fields": [
           { "key": "explanation", "label": "Description", "kind": "longtext", "role": "explanation", "required": true },
-          { "key": "parent", "label": "Within", "kind": "reference", "targetTypeId": "type-place" }
+          { "key": "parent", "label": "Within", "kind": "reference", "targetTypeId": "type-place" },
+          { "key": "kind", "label": "Kind", "kind": "text" }
         ]
       },
       {
@@ -336,7 +345,8 @@ Exports include secrets. `story.start.knowledge` can hold private beliefs, and n
         "name": "The Glass Harbor",
         "values": {
           "explanation": "The Tidefolk port at the river mouth. Green lamps burn at dusk.",
-          "parent": null
+          "parent": null,
+          "kind": "city"
         }
       },
       {
@@ -346,7 +356,8 @@ Exports include secrets. `story.start.knowledge` can hold private beliefs, and n
         "name": "The Lantern Archive",
         "values": {
           "explanation": "A quiet hall of glass lamps above the harbor office. Each lamp holds a sworn oath.",
-          "parent": "place-harbor"
+          "parent": "place-harbor",
+          "kind": "building"
         }
       },
       {
@@ -450,8 +461,8 @@ A bad package that points Maera at `culture-missing` fails validation. The hint 
 
 1. Read this spec or the MCP resource.
 2. Initialize a template or import a package.
-3. Create referenced definitions, bloodlines, and places before characters.
-4. Validate.
+3. Create referenced definitions, bloodlines, and places before characters. Build places top-down: region or realm first, then city, district, building, and room, each with `parent` pointing at the place that contains it.
+4. Validate. A parent cycle is an error.
 5. Start a campaign.
 
 See [`AUTHORING.md`](AUTHORING.md) for MCP and CLI setup.

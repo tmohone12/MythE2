@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useAppData } from "@/components/AppData";
 import { filesOfType } from "@/world/lookup";
+import { PlaceTree } from "@/components/PlaceTree";
 
 export default function BuilderHomePage() {
   const { world, restoreSample } = useAppData();
@@ -55,12 +56,16 @@ export default function BuilderHomePage() {
               {type.builtIn ? "" : " · custom"}
             </h2>
             {files.length === 0 ? <p className="note">No files yet.</p> : null}
-            {files.map((file) => (
-              <Link key={file.id} className="row-link" href={`/builder/files/${file.slug}`}>
-                <strong>{file.name}</strong>
-                <span>Edit</span>
-              </Link>
-            ))}
+            {type.designation === "place" ? (
+              <PlaceTree world={world} hrefFor={(slug) => `/builder/files/${slug}`} />
+            ) : (
+              files.map((file) => (
+                <Link key={file.id} className="row-link" href={`/builder/files/${file.slug}`}>
+                  <strong>{file.name}</strong>
+                  <span>Edit</span>
+                </Link>
+              ))
+            )}
           </section>
         );
       })}

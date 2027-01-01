@@ -1,5 +1,6 @@
 import { characterPage, charactersIn } from "@/world/resolve";
 import { explanationOf, getFile, textValue } from "@/world/lookup";
+import { nearbyPlaceNames, placePathLabel, worldPlaceLookup } from "@/world/places";
 import type { World, WorldFile } from "@/world/types";
 
 export interface NarratorPerson {
@@ -17,6 +18,8 @@ export interface NarratorDefinition {
 export interface NarratorPlace {
   name: string;
   explanation: string;
+  path: string;
+  nearby: string[];
 }
 
 export interface NarratorContext {
@@ -37,7 +40,12 @@ function placeOf(world: World, placeId: string | null): NarratorPlace | null {
   if (!placeId) return null;
   const place = getFile(world, placeId);
   if (!place) return null;
-  return { name: place.name, explanation: explanationOf(place) };
+  return {
+    name: place.name,
+    explanation: explanationOf(place),
+    path: placePathLabel(worldPlaceLookup(world), place.id) || place.name,
+    nearby: nearbyPlaceNames(world, place.id),
+  };
 }
 
 export function currentPlaceId(world: World, character: WorldFile, storedPlaceId?: string | null): string | null {
@@ -99,7 +107,8 @@ export function formatNarratorContext(context: NarratorContext): string {
     if (definition.explanation) lines.push(definition.explanation);
   }
   if (context.place) {
-    lines.push("", `Current place: ${context.place.name}`, context.place.explanation);
+    lines.push("", `Current place: ${context.place.path || context.place.name}`, context.place.explanation);
+    if (context.place.nearby.length) lines.push(`Nearby places: ${context.place.nearby.join(", ")}`);
   }
   if (context.nearby.length > 0) {
     lines.push("", "Nearby characters:");
