@@ -148,6 +148,7 @@ export const BUILTIN_TYPES: FileType[] = [
         kind: "reference",
         targetTypeId: TYPE_PLACE,
       },
+      { key: "kind", label: "Kind", kind: "text" },
       { key: "summary", label: "Summary", kind: "longtext" },
     ],
   },

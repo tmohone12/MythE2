@@ -31,6 +31,10 @@ it("sends the resulting scene to the narrator and reuses its events on retry", a
   expect(retry.entry.receipt?.marks).toBe(8);
   const travel = await runScene({ ...turn, replyId: "answer3", journal: [retry.entry], playerText: "go to The Glass Harbor" });
   expect(travel.locationId).toBe("place-harbor");
+  const hall = await runScene({ ...turn, replyId: "answer-hall", journal: [travel.entry], playerText: "go to The High Hall", placeId: travel.locationId });
+  expect(hall.locationId).toBe("place-emberhold-hall");
+  const back = await runScene({ ...turn, replyId: "answer-hold", journal: [travel.entry, hall.entry], playerText: "go to Emberhold", placeId: hall.locationId });
+  expect(back.locationId).toBe("place-emberhold");
   expect(travel.content).toContain("Maera");
   expect(travel.content).not.toContain("Harbor Compact");
   expect(travel.entry.receipt?.marks).toBe(8);

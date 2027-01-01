@@ -11,6 +11,7 @@ import { getFile, getType } from "@/world/lookup";
 import { ensureAppearanceFields } from "@/world/appearance";
 import { ensureBloodlineType } from "@/world/bloodline";
 import { ensurePersonaFields } from "@/world/persona";
+import { ensurePlaceFields } from "@/world/places";
 import { newId, uniqueSlug } from "@/world/ids";
 import { normalizeValues, validateFileValues, WorldError } from "@/world/validate";
 import type { Designation, FieldValues, World, WorldFile } from "@/world/types";
@@ -52,7 +53,7 @@ async function requireWorld(tx: VaultTx): Promise<World> {
       },
     ]);
   }
-  return ensurePersonaFields(ensureAppearanceFields(ensureBloodlineType(world)));
+  return ensurePlaceFields(ensurePersonaFields(ensureAppearanceFields(ensureBloodlineType(world))));
 }
 
 async function currentPackage(tx: VaultTx): Promise<StoryPackage> {

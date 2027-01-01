@@ -9,3 +9,4 @@ export * from "./resolve";
 export * from "./seed";
 export * from "./factions";
 export * from "./bloodline";
+export * from "./places";

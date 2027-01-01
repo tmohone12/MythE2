@@ -4,6 +4,8 @@ Treston can have Claude, Codex, Cursor, Hermes, or another MCP client build a st
 
 Read [`STORY_SPEC.md`](STORY_SPEC.md) first. The JSON Schema is [`story.schema.json`](story.schema.json). Bloodlines are built-in `type-bloodline` records. Create a bloodline before a character lists it in `bloodlines`. Older stories without bloodlines still validate.
 
+Places nest through `parent`. Build them top-down: create Westeros, then Crownlands with `parent` pointing at Westeros, then King's Landing, then the Red Keep, then the Throne Room. Optional `kind` is `region`, `realm`, `city`, `district`, `building`, `room`, `wilderness`, or `other`. `validate_story` reports a parent cycle. Older worlds without `kind` still load.
+
 ## CLI
 
 From the repository root, after `npm install`:

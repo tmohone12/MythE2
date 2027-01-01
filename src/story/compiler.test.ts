@@ -18,6 +18,10 @@ describe("scene context compiler", () => {
     expect(result.prompt).toContain("The Ember Coast");
     expect(result.prompt).toContain("black cliffs");
     expect(result.prompt).toContain("Emberhold");
+    expect(result.sections.scene).toContain("Place: Emberhold, in The Ember Coast");
+    expect(result.sections.scene).toContain("Nearby places:");
+    expect(result.sections.scene).toContain("The High Hall");
+    expect(result.sections.scene).not.toContain("place-emberhold");
     expect(result.prompt).toContain("Day 1");
     expect(result.prompt).toContain("Aurion");
     expect(result.prompt).toContain("Lysara Vael");

@@ -80,6 +80,8 @@ describe("world clock", () => {
 
     const harbor = snapshot.campaigns[0].worldEvents.find((event) => event.placeId === "place-harbor" && !event.secret);
     expect(harbor).toBeTruthy();
+    expect(snapshot.entities.some((entity) => entity.id === harbor!.placeId && entity.typeId === "type-place")).toBe(true);
+    expect(snapshot.entities.some((entity) => entity.id === "place-harbor-quay")).toBe(true);
 
     const maera = knowledgeFor(snapshot, campaignId, "char-maera");
     const bren = knowledgeFor(snapshot, campaignId, "char-bren");

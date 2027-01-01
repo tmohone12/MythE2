@@ -125,24 +125,42 @@ export function createSampleWorld(): World {
           "The Ember Coast is the whole of this sample world: a black-cliff shore where dragon-forges still glow above river harbors.",
         summary: "The Ember Coast is a black-cliff shore of dragon-forges and river harbors.",
         parent: null,
+        kind: "region",
       }),
       file("place-emberhold", "emberhold", TYPE_PLACE, "Emberhold", {
         explanation:
           "Emberhold is a citadel of fused black stone above the sea. High Valyrian houses keep halls here, and the forges below never fully cool.",
         summary: "Emberhold is a black-stone citadel where High Valyrian houses keep halls above never-cooling forges.",
         parent: "place-coast",
+        kind: "city",
+      }),
+      file("place-emberhold-hall", "high-hall", TYPE_PLACE, "The High Hall", {
+        explanation:
+          "The High Hall is the long gallery inside Emberhold where House Vael receives guests. Forge-light catches the gold pins and the black stone.",
+        summary: "The High Hall is House Vael's receiving gallery inside Emberhold.",
+        parent: "place-emberhold",
+        kind: "room",
       }),
       file("place-harbor", "glass-harbor", TYPE_PLACE, "The Glass Harbor", {
         explanation:
           "The Glass Harbor is the Tidefolk port at the river mouth. Its quays are crowded, its law is the Compact, and its lamps burn green at dusk.",
         summary: "The Glass Harbor is the crowded Tidefolk port whose Compact law is lit by green dusk lamps.",
         parent: "place-coast",
+        kind: "city",
+      }),
+      file("place-harbor-quay", "tide-quay", TYPE_PLACE, "The Tide Quay", {
+        explanation:
+          "The Tide Quay is the working waterfront of the Glass Harbor. Barges knock against wet stone, and Compact witnesses stand where the tide-lamps begin.",
+        summary: "The Tide Quay is the working waterfront of the Glass Harbor.",
+        parent: "place-harbor",
+        kind: "district",
       }),
       file("place-highcairn", "highcairn", TYPE_PLACE, "Highcairn", {
         explanation:
           "Highcairn is a Stoneborn ridge-town of stacked slate and wind. Clan banners hang from the cairn that gives the place its name.",
         summary: "Highcairn is a windy Stoneborn ridge-town named for the cairn that holds its clan banners.",
         parent: "place-coast",
+        kind: "city",
       }),
       file("item-blade", "emberglass-blade", TYPE_ITEM, "Emberglass blade", {
         explanation:

@@ -7,6 +7,7 @@ import { MAX_WORLD_FILES, MAX_WORLD_TYPES } from "@/world/limits";
 import { getFile, getType } from "@/world/lookup";
 import type { World } from "@/world/types";
 import { personaLeaksOtherPrivate } from "@/world/persona";
+import { placeCycleIds } from "@/world/places";
 import { validateFileValues, WorldError } from "@/world/validate";
 import { ART_PRESETS } from "@/image/art-direction";
 import { issue } from "./issues";
@@ -237,6 +238,12 @@ export function validateStoryPackage(input: unknown): ValidationResult {
       const message = error instanceof WorldError ? error.message : "Invalid file values.";
       issues.push(issue(`world.files[id=${file.id}]`, message, "Fill required fields and point references at existing files of the correct type."));
     }
+    if (type.designation === "place") {
+      const parent = file.values.parent;
+      if (typeof parent === "string" && parent === file.id) {
+        issues.push(issue(`world.files[id=${file.id}]`, "A place cannot sit within itself.", "Clear parent, or point it at a larger containing place."));
+      }
+    }
     if (type.designation === "character") {
       const leak = personaLeaksOtherPrivate(
         world,
@@ -249,6 +256,13 @@ export function validateStoryPackage(input: unknown): ValidationResult {
         issues.push(issue(`world.files[id=${file.id}]`, leak, "Keep each character's persona about what that character knows. Do not mention another character's private belief or secret."));
       }
     }
+  }
+  for (const placeId of placeCycleIds(world)) {
+    issues.push(issue(
+      `world.files[id=${placeId}]`,
+      "This place sits inside a parent cycle.",
+      "Point parent at a larger containing place, or clear parent. A chain such as A within B within A is not allowed.",
+    ));
   }
   if (isRecord(input.story) || input.story !== undefined) {
     checkManifest(world, input.story, issues);

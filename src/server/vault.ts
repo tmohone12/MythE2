@@ -12,6 +12,7 @@ import { createSampleWorld, SAMPLE_WORLD_ID } from "@/world/seed";
 import { ensureAppearanceFields } from "@/world/appearance";
 import { ensureBloodlineType } from "@/world/bloodline";
 import { ensurePersonaFields } from "@/world/persona";
+import { ensurePlaceFields } from "@/world/places";
 import type { World } from "@/world/types";
 import { authoredInitial } from "@/authoring/core";
 import { defaultManifest, readManifest, readNarratorInstructions, writeManifest } from "@/authoring/manifest";
@@ -28,8 +29,15 @@ export function vault<T>(fn: (tx: VaultTx) => Promise<T>) {
 export async function loadWorld(tx: VaultTx) {
   const world = await readWorldFiles(tx);
   if (world) {
-    const upgraded = ensurePersonaFields(ensureAppearanceFields(ensureBloodlineType(world)));
-    if (upgraded !== world) writeWorldFiles(tx, upgraded);
+    const upgraded = ensurePlaceFields(ensurePersonaFields(ensureAppearanceFields(ensureBloodlineType(world))));
+    if (upgraded !== world) {
+      try {
+        writeWorldFiles(tx, upgraded);
+      } catch {
+        // Older vaults still open even if a stored parent cycle blocks the field upgrade write.
+        return upgraded;
+      }
+    }
     return upgraded;
   }
   if (await tx.read("world/changes.jsonl") !== null || await tx.read("stories/index.json") !== null) {

@@ -35,6 +35,7 @@ function NewFileForm() {
           key={selected.id}
           type={selected}
           optionsByType={optionsByType(world)}
+          world={world}
           submitLabel="Create file"
           onSave={async (formData) => {
             try {

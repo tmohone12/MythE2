@@ -10,6 +10,7 @@ import {
   type World,
   type WorldFile,
 } from "@/world/types";
+import { isPlaceKind } from "@/world/places";
 
 export interface WorldIO {
   read(path: string): Promise<string | null>;
@@ -254,8 +255,28 @@ function validateWorldForWrite(world: World): Map<string, TypeInfo> {
     const file = rawFile as WorldFile;
     const info = types.get(file.typeId)!;
     validateValues(file.id, info, file.values, fileTypes, "world");
+    if (info.type.designation === "place") {
+      const kind = file.values.kind;
+      if (typeof kind === "string" && kind.trim() && !isPlaceKind(kind.trim().toLowerCase())) {
+        fail(`File "${file.id}" has an unknown place kind.`);
+      }
+      const parent = typeof file.values.parent === "string" ? file.values.parent : "";
+      if (parent) assertNoPlaceCycle(world.files, file.id, parent);
+    }
   }
   return types;
+}
+
+function assertNoPlaceCycle(files: WorldFile[], placeId: string, parentId: string): void {
+  const byId = new Map(files.map((file) => [file.id, file]));
+  const seen = new Set<string>([placeId]);
+  let current: string | null = parentId;
+  while (current) {
+    if (seen.has(current)) fail(`Place "${placeId}" cannot sit within itself, even through another place.`);
+    seen.add(current);
+    const parent = byId.get(current);
+    current = parent && typeof parent.values.parent === "string" && parent.values.parent ? parent.values.parent : null;
+  }
 }
 
 export function writeWorldFiles(tx: WorldIO, world: World): void {

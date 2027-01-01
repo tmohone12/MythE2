@@ -25,11 +25,16 @@ function closes(opener: string, char: string): boolean {
   return false;
 }
 
-export function splitStoryText(text: string): StorySegment[] {
+interface SplitState {
+  kind: StorySegmentKind;
+  opener: string | null;
+}
+
+export function splitStoryText(text: string, start?: SplitState): { segments: StorySegment[]; state: SplitState } {
   const segments: StorySegment[] = [];
-  let kind: StorySegmentKind = "narration";
+  let kind: StorySegmentKind = start?.kind ?? "narration";
   let buffer = "";
-  let opener: string | null = null;
+  let opener: string | null = start?.opener ?? null;
 
   const push = () => {
     if (!buffer) return;
@@ -57,28 +62,83 @@ export function splitStoryText(text: string): StorySegment[] {
     buffer += char;
   }
   push();
-  return segments;
+  return { segments, state: { kind, opener } };
 }
 
 export interface StoryParagraph {
   kind: StorySegmentKind;
   text: string;
+  segments: StorySegment[];
+}
+
+function paragraphKind(segments: StorySegment[]): StorySegmentKind {
+  return segments.length > 0 && segments.every((segment) => segment.kind === "dialogue")
+    ? "dialogue"
+    : "narration";
+}
+
+function endsWithClosingQuote(text: string): boolean {
+  return /["\u201D\u00BB]\s*$/.test(text);
+}
+
+function looksLikeAttribution(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (/^[,;:]/.test(trimmed)) return true;
+  if (/^[a-z]/.test(trimmed)) return true;
+  return /^(she|he|they|i|you|we)\b/i.test(trimmed) &&
+    /\b(says?|said|asks?|asked|laughs?|laughed|whispers?|whispered|murmurs?|murmured|replies|replied|answers?|answered|adds|added)\b/i.test(trimmed);
+}
+
+function trimParagraph(text: string): string {
+  return text.replace(/^\s+|\s+$/g, "");
+}
+
+function joinSegments(left: StorySegment[], right: StorySegment[], glue: string): StorySegment[] {
+  const segments = left.map((segment) => ({ ...segment }));
+  if (glue) {
+    const last = segments[segments.length - 1];
+    if (last && last.kind === "narration") last.text += glue;
+    else segments.push({ kind: "narration", text: glue });
+  }
+  for (const segment of right) {
+    const last = segments[segments.length - 1];
+    if (last && last.kind === segment.kind) last.text += segment.text;
+    else segments.push({ ...segment });
+  }
+  return segments;
 }
 
 export function storyParagraphs(text: string): StoryParagraph[] {
   const paragraphs: StoryParagraph[] = [];
-  for (const segment of splitStoryText(text)) {
-    const parts = segment.text.split(/\n{2,}/);
-    for (const part of parts) {
-      const trimmed = part.replace(/^\n+|\n+$/g, "");
-      if (!trimmed) continue;
-      const last = paragraphs[paragraphs.length - 1];
-      if (last && last.kind === segment.kind && segment.kind === "dialogue") {
-        last.text += `\n\n${trimmed}`;
-      } else {
-        paragraphs.push({ kind: segment.kind, text: trimmed });
-      }
+  const blocks = text.split(/\n{2,}/);
+  let state: SplitState = { kind: "narration", opener: null };
+
+  for (const block of blocks) {
+    const trimmed = trimParagraph(block.replace(/^\n+|\n+$/g, ""));
+    if (!trimmed) continue;
+
+    const split = splitStoryText(trimmed, state);
+    state = split.state;
+    const segments = split.segments;
+    const kind = paragraphKind(segments);
+    const last = paragraphs[paragraphs.length - 1];
+
+    if (last && last.kind === "dialogue" && kind === "dialogue") {
+      last.text += `\n\n${trimmed}`;
+      last.segments = joinSegments(last.segments, segments, "\n\n");
+      continue;
     }
+
+    if (last && endsWithClosingQuote(last.text) && looksLikeAttribution(trimmed) && state.kind === "narration") {
+      const glue = last.text.endsWith(" ") || trimmed.startsWith(" ") ? "" : " ";
+      last.text = `${last.text}${glue}${trimmed}`.replace(/[ \t]+/g, " ").trim();
+      last.segments = joinSegments(last.segments, segments, glue);
+      last.kind = paragraphKind(last.segments);
+      continue;
+    }
+
+    paragraphs.push({ kind, text: trimmed, segments });
   }
   return paragraphs;
 }
