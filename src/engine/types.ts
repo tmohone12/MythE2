@@ -27,6 +27,63 @@ export interface KnowledgeRecord {
   visibility: "holder" | "public";
 }
 
+export interface FactionRuntime {
+  id: string;
+  stock: number;
+  pressureLevel: number;
+  pressureThreshold: number;
+  pressureKind: string;
+  fired: boolean;
+}
+
+export interface WorldEventRecord {
+  id: string;
+  causeTurnId: string;
+  candidateId: string;
+  day: number;
+  factionIds: string[];
+  placeId: string | null;
+  summary: string;
+  flavor: string;
+  secret: boolean;
+}
+
+export interface DiceRecord {
+  label: string;
+  sides: number;
+  result: number;
+  parts: Array<string | number>;
+}
+
+export interface EventCandidate {
+  id: string;
+  kind: "pressure" | "collision";
+  factionIds: string[];
+  placeId: string | null;
+  summary: string;
+  secret: boolean;
+  score: number;
+  allowed: boolean;
+  reason: string;
+}
+
+export interface DirectorDecision {
+  candidateIds: string[];
+  flavor: Record<string, string>;
+  why: string;
+  source: "model" | "standin" | "fallback" | "none";
+}
+
+export interface SimTick {
+  id: string;
+  causeTurnId: string;
+  day: number;
+  dice: DiceRecord[];
+  candidates: EventCandidate[];
+  director: DirectorDecision;
+  committedEventIds: string[];
+}
+
 export interface CampaignState {
   id: string;
   worldId: string;
@@ -38,6 +95,11 @@ export interface CampaignState {
   locations: Record<string, string>;
   inventory: Record<string, string[]>;
   relationships: Record<string, Record<string, string | string[]>>;
+  /** Seed for reproducible world-clock dice. */
+  simSeed: string;
+  factions: Record<string, FactionRuntime>;
+  worldEvents: WorldEventRecord[];
+  simTicks: SimTick[];
 }
 
 export interface SceneState {
@@ -77,7 +139,36 @@ export type ProposedChange =
       statement: string;
       believedTrue: boolean;
       visibility: "holder" | "public";
+    }
+  | {
+      kind: "set_faction_state";
+      factionId: string;
+      stock: number;
+      pressureLevel: number;
+      fired: boolean;
+    }
+  | {
+      kind: "world_event";
+      eventId: string;
+      causeTurnId: string;
+      candidateId: string;
+      day: number;
+      factionIds: string[];
+      placeId: string | null;
+      summary: string;
+      flavor: string;
+      secret: boolean;
+    }
+  | {
+      kind: "record_sim_tick";
+      tick: SimTick;
     };
+
+export const CLOCK_CHANGE_KINDS = ["set_faction_state", "world_event", "record_sim_tick", "set_knowledge"] as const;
+
+export function isClockChange(change: ProposedChange): boolean {
+  return (CLOCK_CHANGE_KINDS as readonly string[]).includes(change.kind);
+}
 
 export interface LedgerEvent {
   id: string;

@@ -1,3 +1,4 @@
+import { FACTION_TYPE } from "./factions";
 import type { FileType } from "./types";
 
 export const TYPE_CHARACTER = "type-character";
@@ -6,6 +7,7 @@ export const TYPE_CULTURE = "type-culture";
 export const TYPE_GOD = "type-god";
 export const TYPE_PLACE = "type-place";
 export const TYPE_ITEM = "type-item";
+export { TYPE_FACTION } from "./factions";
 
 export const BUILTIN_TYPES: FileType[] = [
   {
@@ -139,4 +141,5 @@ export const BUILTIN_TYPES: FileType[] = [
       },
     ],
   },
+  FACTION_TYPE,
 ];

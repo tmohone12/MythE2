@@ -454,8 +454,12 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
         entityId: actorId,
         locationId: destination.id,
       };
-      dryRun([change]);
-      return [change];
+      const changes: ProposedChange[] = [change];
+      if (campaign?.locations[actorId] !== destination.id) {
+        changes.push({ kind: "advance_calendar", days: 1 });
+      }
+      dryRun(changes);
+      return changes;
     }
 
     const command = normalizeCommand(raw);
