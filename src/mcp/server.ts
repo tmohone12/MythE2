@@ -205,9 +205,9 @@ export function createAuthoringServer(vaultPath = resolveVaultPath(), pathRoot =
     "create_record",
     {
       title: "Create a world record",
-      description: "Create a typed world file. Prefer a stable id so later references can point at it. Cultures, races, gods, and places must exist before characters reference them.",
+      description: "Create a typed world file. Prefer a stable id so later references can point at it. Cultures, races, bloodlines, gods, and places must exist before characters reference them.",
       inputSchema: z.object({
-        typeId: z.string().describe("File type id, for example type-character, type-place, type-culture, type-god."),
+        typeId: z.string().describe("File type id, for example type-character, type-place, type-culture, type-bloodline, type-god."),
         name: z.string(),
         values: fieldValues.describe("Field values for that type. Use ids for reference fields, never copied lore."),
         id: z.string().optional().describe("Optional stable id. If omitted, the engine assigns one."),

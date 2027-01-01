@@ -105,6 +105,28 @@ describe("authoring core", () => {
     expect(log).toContain("know-ioren-lamp");
   });
 
+  it("creates a bloodline and lets a character reference it", async () => {
+    await initStory(dir, "blank");
+    await createRecord(dir, {
+      typeId: "type-bloodline",
+      id: "bloodline-riverborn",
+      name: "Riverborn",
+      values: {
+        explanation: "Riverborn is an inherited harbor lineage with a feel for current and tide.",
+        summary: "Riverborn is an inherited harbor lineage.",
+        physicalMarkers: "Salt-pale eyes.",
+        affinities: "A feel for current and tide.",
+      },
+    });
+    await updateRecord(dir, "char-player", { values: { bloodlines: ["bloodline-riverborn"], socialRank: "Deckhand" } });
+    const result = await validateStory(dir);
+    expect(result.ok).toBe(true);
+    const story = await getStory(dir);
+    expect(story.world.files.find((file) => file.id === "char-player")?.values.bloodlines).toEqual(["bloodline-riverborn"]);
+    const exported = await exportStory(dir);
+    expect(exported.world.files.some((file) => file.id === "bloodline-riverborn")).toBe(true);
+  });
+
   it("builds a small world through create and then validates it", async () => {
     await initStory(dir, "blank");
     await createRecord(dir, {

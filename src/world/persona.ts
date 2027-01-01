@@ -1,4 +1,4 @@
-import { TYPE_CHARACTER, TYPE_CULTURE, TYPE_GOD, TYPE_ITEM, TYPE_PLACE, TYPE_RACE } from "./builtins";
+import { TYPE_BLOODLINE, TYPE_CHARACTER, TYPE_CULTURE, TYPE_GOD, TYPE_ITEM, TYPE_PLACE, TYPE_RACE } from "./builtins";
 import type { FieldDef, FieldValues, World, WorldFile } from "./types";
 
 /** World-level persona defaults. Optional so older worlds still load. */
@@ -29,7 +29,7 @@ export const PERSONA_STATE_LIMITS: Record<PersonaStateKey, number> = {
 
 export const SUMMARY_FIELD: FieldDef = { key: "summary", label: "Summary", kind: "longtext" };
 
-const SUMMARY_TYPE_IDS = new Set([TYPE_RACE, TYPE_CULTURE, TYPE_GOD, TYPE_PLACE, TYPE_ITEM, "type-house"]);
+const SUMMARY_TYPE_IDS = new Set([TYPE_RACE, TYPE_BLOODLINE, TYPE_CULTURE, TYPE_GOD, TYPE_PLACE, TYPE_ITEM, "type-house"]);
 
 export interface PersonaParts {
   persona: string;

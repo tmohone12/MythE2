@@ -23,6 +23,7 @@ Content style: Close, grounded, and restrained. Violence stays consequential, ne
 ## World premise
 World: The Ember Coast
 Premise: A narrow sea of black cliffs, dragon-forges, and river harbors. Old bloodlines keep their gods, and every character carries those shared truths with them.
+World rules: Race determines biology. Bloodline determines inherited potential. Culture shapes worldview. Experience determines individual knowledge and ability. Never assume a character knows their ancestors' customs, magic or lore just because of their blood.
 
 ## Current scene
 Place: Emberhold
@@ -35,6 +36,8 @@ Present: Aurion, Lysara Vael
 Name: Aurion
 Bio: Aurion is a dragonblood heir of House Vael, raised in the halls of Emberhold and sent down the coast to learn whether High Valyrian pride can survive among people who do not kneel to it. He speaks carefully, keeps his temper like a sheathed blade, and treats every promise as a thing the fire will remember.
 Appearance: Tall and spare, with silver-gold hair bound at the nape and violet eyes that catch forge-light. He wears black travel leathers worked with a thin gold thread, and the Emberglass blade at his hip.
+Bloodline: Dragonblood. Dragonblood is an inherited Valyrian lineage with high dragon affinity. Inherited traits: High dragon affinity, unusual tolerance for forge-heat, and a pull toward dragonkind. Affinities: High dragon affinity. Some bearers can bond with dragons.
+Social rank: Heir of House Vael
 Persona: Proud, careful, and slow to anger. He treats courtesy as armor and watches more than he boasts.
 Voice: Formal and measured. He avoids slang and keeps a High Valyrian cadence. Sample: "A promise is not a courtesy. It is a debt the fire keeps."
 Motives: Prove that High Valyrian pride can survive among people who do not kneel, and keep House Vael's name intact.
@@ -52,6 +55,8 @@ Balance: 10 marks
 ## Lysara Vael
 Bio: Lysara is Aurion's cousin and the sharper politician of House Vael. She keeps the family's alliances, reads every slight, and believes the coast can be ruled by marriage and memory as surely as by dragons.
 Appearance: She is poised and pale, silver hair coiled with gold pins, dressed in deep red that looks almost black until she turns toward a lamp.
+Bloodline: Dragonblood. Dragonblood is an inherited Valyrian lineage with high dragon affinity. Inherited traits: High dragon affinity, unusual tolerance for forge-heat, and a pull toward dragonkind. Affinities: High dragon affinity. Some bearers can bond with dragons.
+Social rank: Noble of House Vael
 Persona: Sharp, political, and quick to read a slight. Warmth is chosen, never automatic.
 Voice: Precise, courtly, and a little dry. Sample: "Memory is cheaper than dragons, cousin, and it lasts longer."
 Motives: Keep House Vael solvent and feared, and rule the coast by marriage, memory, and alliance.
@@ -66,7 +71,7 @@ Private direction (use for how they act; never narrate this secret or give it to
 ## Relevant lore
 - Definition: High Valyrian (Culture). High Valyrian houses claim dragonlord descent and treat rule as a birthright written in blood.
 - Definition: Vhael the Unbound Flame (God). Domain: Fire, dragons, oaths of blood. Vhael is the High Valyrian dragon-god of unbound flame, courage, and blood oaths.
-- Definition: Valyrian (Race). Valyrians are a dragonfire people who treat lineage, memory, and endurance as public virtues.
+- Definition: Valyrian (Race). Valyrians are a human people, many with silver-gold hair and violet eyes.
 - Relation: House Vael (House). Motto: The fire remembers.; Seat: Emberhold; Culture: High Valyrian. House Vael is a High Valyrian dragonblood house seated at Emberhold.
 - Relation: House Vael (Faction). Holdings: Emberhold; Members: Aurion, Lysara Vael; Rivals: Harbor Compact; Resource: marks; Stock: 40; Pressure: debt; Pressure level: 2; Pressure threshold: 5. House Vael is the High Valyrian power seated at Emberhold. Its forges, marriages, and remembered slights shape who may tax the river road.
 - Relation: Emberglass blade (Item). The Emberglass blade is a High Valyrian sword whose edge still holds forge-light.

@@ -4,12 +4,14 @@ import Link from "next/link";
 import { PlayerShell } from "@/components/PlayerShell";
 import { useAppData } from "@/components/AppData";
 import { charactersIn, placesIn } from "@/world/resolve";
-import { textValue } from "@/world/lookup";
+import { filesOfType, textValue } from "@/world/lookup";
+import { TYPE_BLOODLINE } from "@/world/builtins";
 
 export default function HomePage() {
   const { world, stories, ready, error } = useAppData();
   const characters = charactersIn(world);
   const places = placesIn(world);
+  const bloodlines = filesOfType(world, TYPE_BLOODLINE);
 
   return (
     <PlayerShell>
@@ -57,6 +59,20 @@ export default function HomePage() {
           </div>
         ) : (
           <p className="empty-state">No characters yet. Add one in the workshop.</p>
+        )}
+
+        <h2>Bloodlines</h2>
+        {bloodlines.length > 0 ? (
+          <div className="card-grid">
+            {bloodlines.map((bloodline) => (
+              <Link key={bloodline.id} className="card" href={`/files/${bloodline.slug}`}>
+                <strong>{bloodline.name}</strong>
+                <span>{textValue(bloodline, "summary") || textValue(bloodline, "explanation")}</span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="empty-state">No bloodlines yet. Add one in the workshop.</p>
         )}
 
         <h2>Places</h2>

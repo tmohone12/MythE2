@@ -1,3 +1,4 @@
+import { BLOODLINE_TYPE, CHARACTER_LINEAGE_FIELDS } from "./bloodline";
 import { FACTION_TYPE } from "./factions";
 import type { FileType } from "./types";
 
@@ -7,6 +8,7 @@ export const TYPE_CULTURE = "type-culture";
 export const TYPE_GOD = "type-god";
 export const TYPE_PLACE = "type-place";
 export const TYPE_ITEM = "type-item";
+export { TYPE_BLOODLINE } from "./bloodline";
 export { TYPE_FACTION } from "./factions";
 
 export const BUILTIN_TYPES: FileType[] = [
@@ -48,6 +50,7 @@ export const BUILTIN_TYPES: FileType[] = [
         targetTypeId: TYPE_CULTURE,
         required: true,
       },
+      ...CHARACTER_LINEAGE_FIELDS,
       {
         key: "gods",
         label: "Gods",
@@ -89,6 +92,7 @@ export const BUILTIN_TYPES: FileType[] = [
       { key: "summary", label: "Summary", kind: "longtext" },
     ],
   },
+  BLOODLINE_TYPE,
   {
     id: TYPE_CULTURE,
     slug: "culture",

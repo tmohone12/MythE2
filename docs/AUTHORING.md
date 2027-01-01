@@ -2,7 +2,7 @@
 
 Treston can have Claude, Codex, Cursor, Hermes, or another MCP client build a story. The same authoring core also runs as the `mythe2` CLI. Both write through the vault lock, validation, and ledger. They do not edit vault files by hand.
 
-Read [`STORY_SPEC.md`](STORY_SPEC.md) first. The JSON Schema is [`story.schema.json`](story.schema.json).
+Read [`STORY_SPEC.md`](STORY_SPEC.md) first. The JSON Schema is [`story.schema.json`](story.schema.json). Bloodlines are built-in `type-bloodline` records. Create a bloodline before a character lists it in `bloodlines`. Older stories without bloodlines still validate.
 
 ## CLI
 

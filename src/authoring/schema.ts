@@ -90,7 +90,7 @@ export const STORY_JSON_SCHEMA = {
       type: "object",
       additionalProperties: false,
       required: ["id", "name", "summary", "types", "files"],
-      description: "The engine World type. Places, cultures, religions, characters, and custom types live here as typed files with stable ids.",
+      description: "The engine World type. Places, cultures, bloodlines, religions, characters, and custom types live here as typed files with stable ids.",
       properties: {
         id: { type: "string", minLength: 1 },
         name: { type: "string", minLength: 1 },

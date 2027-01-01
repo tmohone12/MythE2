@@ -11,7 +11,7 @@ export default function TypesPage() {
       <p className="builder-banner">World builder</p>
       <h1>File types</h1>
       <p className="lede">
-        A file type is the blueprint for one kind of file. Built-in types cover characters, races, cultures, gods, places, and items. Custom types can add their own fields, including links to other files.
+        A file type is the blueprint for one kind of file. Built-in types cover characters, races, bloodlines, cultures, gods, places, and items. Custom types can add their own fields, including links to other files.
       </p>
       <div className="actions">
         <Link className="button" href="/builder/types/new">
