@@ -87,6 +87,16 @@ The GM retains authority over ambiguous human behavior. Avoid reducing every int
 
 ## 6. Persistence and event ledger
 
+Use a single file-backed source of truth:
+
+- Markdown for biographies, cultures, religions, lore, chapters and GM instructions.
+- JSON for stable IDs, schemas, relationships, inventory, character state, time and locations.
+- JSONL for append-only turns and changes. Retry and Undo append revisions.
+- Disposable in-memory indexes for keyword search, backlinks and relationship traversal over visible records.
+- Deterministic code for mechanics and schema validation.
+
+Serialize writes under a vault lock, recover interrupted commits before reads, and recheck revisions after generation. Never hold the lock across model calls.
+
 Record each accepted world-state change as an identifiable event tied to its originating turn.
 
 State changes must be transactional, validated and idempotent. A retried turn must not duplicate a transaction, invent a second child or advance the calendar twice.
@@ -110,7 +120,7 @@ Make it possible to distinguish missing context, a model contradicting known inf
 
 ## 8. Engineering and extensibility
 
-Start with a modular monolith and PostgreSQL unless measurements justify additional infrastructure. Keep provider adapters, retrieval, rules, persistence and UI boundaries separate.
+Use a modular monolith with local files. Keep provider adapters, retrieval, rules, persistence and UI boundaries separate.
 
 Expose a validated authoring interface so Raven, Pi or other coding agents can create worlds without bypassing the engine's integrity rules. Add JSON/Markdown import-export and eventually a CLI.
 

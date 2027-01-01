@@ -51,7 +51,11 @@ export function createSampleWorld(): World {
     name: "The Ember Coast",
     summary:
       "A narrow sea of black cliffs, dragon-forges, and river harbors. Old bloodlines keep their gods, and every character carries those shared truths with them.",
-    types: [...BUILTIN_TYPES.map((type) => structuredClone(type)), structuredClone(HOUSE_TYPE)],
+    types: [...BUILTIN_TYPES.map(type => {
+      const copy = structuredClone(type);
+      if (type.id === TYPE_CHARACTER) copy.fields.push({key:"house", label:"House", kind:"reference", targetTypeId:TYPE_HOUSE});
+      return copy;
+    }), structuredClone(HOUSE_TYPE)],
     files: [
       file("race-valyrian", "valyrian", TYPE_RACE, "Valyrian", {
         explanation:
@@ -134,6 +138,7 @@ export function createSampleWorld(): World {
         race: "race-valyrian",
         culture: "culture-high-valyrian",
         gods: ["god-vhael"],
+        house: "house-vael",
         home: "place-emberhold",
       }),
       file("char-lysara", "lysara", TYPE_CHARACTER, "Lysara Vael", {
@@ -143,6 +148,7 @@ export function createSampleWorld(): World {
         race: "race-valyrian",
         culture: "culture-high-valyrian",
         gods: ["god-vhael"],
+        house: "house-vael",
         home: "place-emberhold",
       }),
       file("char-maera", "maera", TYPE_CHARACTER, "Maera of the Docks", {

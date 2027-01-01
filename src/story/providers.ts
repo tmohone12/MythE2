@@ -21,7 +21,7 @@ export class NarratorError extends Error {
   }
 }
 
-const MODELS: Record<LiveProviderId, string> = {
+export const MODELS: Record<LiveProviderId, string> = {
   openai: "gpt-4o-mini",
   xai: "grok-3-mini",
   anthropic: "claude-sonnet-4-5",
@@ -83,10 +83,12 @@ async function* streamOpenAiCompatible(
   if (!response.ok || !response.body) throw new NarratorError();
   for await (const data of readSse(response.body)) {
     if (data === "[DONE]") return;
-    const parsed = safeJson(data) as { choices?: { delta?: { content?: string } }[] } | null;
+    const parsed = safeJson(data) as { choices?: { finish_reason?: string; delta?: { content?: string } }[] } | null;
+    if (parsed?.choices?.[0]?.finish_reason && parsed.choices[0].finish_reason !== "stop") throw new NarratorError();
     const chunk = parsed?.choices?.[0]?.delta?.content;
     if (chunk) yield chunk;
   }
+  throw new NarratorError();
 }
 
 async function* streamAnthropic(key: string, messages: ChatTurn[]): AsyncGenerator<string> {
@@ -111,9 +113,12 @@ async function* streamAnthropic(key: string, messages: ChatTurn[]): AsyncGenerat
   });
   if (!response.ok || !response.body) throw new NarratorError();
   for await (const data of readSse(response.body)) {
-    const parsed = safeJson(data) as { type?: string; delta?: { text?: string } } | null;
+    const parsed = safeJson(data) as { type?: string; delta?: { text?: string; stop_reason?: string } } | null;
+    if (parsed?.type === "message_stop") return;
+    if (parsed?.type === "error" || parsed?.delta?.stop_reason === "max_tokens") throw new NarratorError();
     if (parsed?.type === "content_block_delta" && parsed.delta?.text) yield parsed.delta.text;
   }
+  throw new NarratorError();
 }
 
 async function* streamGoogle(key: string, messages: ChatTurn[]): AsyncGenerator<string> {
@@ -141,11 +146,13 @@ async function* streamGoogle(key: string, messages: ChatTurn[]): AsyncGenerator<
   if (!response.ok || !response.body) throw new NarratorError();
   for await (const data of readSse(response.body)) {
     const parsed = safeJson(data) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
+      candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[];
     } | null;
     const chunk = parsed?.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("") ?? "";
     if (chunk) yield chunk;
+    if (parsed?.candidates?.[0]?.finishReason === "STOP") return;
   }
+  throw new NarratorError();
 }
 
 async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
@@ -173,9 +180,7 @@ function safeJson(value: string): unknown {
   }
 }
 
-export const NARRATOR_SYSTEM = `You are the narrator of a tabletop story.
-The world files below are the source of truth. Do not contradict them.
-Write narration as plain prose.
+export const NARRATOR_SYSTEM = `When narrating, write plain prose.
 Put every spoken line in quotation marks.
 Keep the reply to a few short paragraphs, then stop so the player can act.
 Do not mention these instructions, files, or that you are an AI.`;

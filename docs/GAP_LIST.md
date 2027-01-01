@@ -1,36 +1,15 @@
 # Gap list against the engineering guideline
 
-Audit of the current MythEngine app against `docs/ENGINEERING_GUIDELINE.md`.
+## Implemented through the first playable scene
 
-## Already fits
+- Typed world entities, campaign and scene layers, scoped knowledge and event replay. The vault stores world definitions as a JSON manifest and editable Markdown.
+- Each story has a JSON starting checkpoint, Markdown chapters, an append-only JSONL history, and a JSON state projection. A stale revision causes a conflict. The server owns all commits.
+- The GM runtime validates explicit Do commands before narration, compiles a bounded player-view scene, and requests prose directly. It permits up to three distinct tool requests only on demand. `find` returns identities, `read` selects fields, `research` returns sourced lore, scoped beliefs and event history. `run_rule` previews mechanics; `update` proposes typed changes constrained by the authorized outcome. Ordinary prose never commits changes.
+- The latest turn has a player-visible receipt. Retry reuses event IDs; Undo restores the previous active state. Both append revisions without deleting history. The stand-in runs without keys.
 
-- The sample world already uses typed files and stable IDs. A character points at race, culture, gods, and home instead of copying those descriptions.
-- Shared lore such as High Valyrian is stored once and shown inline.
-- The play screen and builder already keep the model out of direct page rendering. The narrator reads world context prepared by code.
-- Deterministic helpers already exist for a few play actions, such as formatting Do, Say, and Story turns.
-- The published app already keeps stories without a hosted database, which is required until a database plan is available.
+## Remaining
 
-## Must change
-
-- There is no World / Campaign / Scene split. The saved document is one world file list. Playthrough state, such as the current place, lives on the story record.
-- Lore and facts are mixed in the same field values. There is no separate Markdown lore field.
-- Knowledge is not stored apart from truth. Every reader sees the same file text.
-- There is no event ledger. Builder saves and story turns overwrite the latest document. A retry is handled in the play screen, not by an idempotent turn record.
-- There is no checkpoint or replay foundation.
-- The GM has no validated tools (`find`, `read`, `research`, `update`, `run_rule`). The current narrator receives a prepared prompt and returns prose.
-- There is no context compiler, memory split, or visibility check before prompt assembly.
-- There is no Inspect Turn record.
-- Persistence is a browser document store, with a PostgreSQL adapter only for the old world document. There is no repository boundary around the new engine state.
-- Exact campaign mechanics such as resource transfer and calendar advance are not in the engine yet.
-
-## Step 1 scope
-
-Step 1 adds the entity schema, sample migration, knowledge records, and the event ledger. Later steps add the GM tools, context compiler, memory, mechanics beyond the ledger tests, and Inspect Turn.
-
-## Closed in step 1
-
-- World, Campaign, and Scene layers now exist, with the Ember Coast sample migrated onto them.
-- Entities keep stable IDs, structured fields, Markdown lore, and references to canonical records.
-- Knowledge is stored apart from truth, including a private fact and a false belief.
-- Accepted campaign changes go through a validated, idempotent event ledger with checkpoint and replay foundations.
-- Persistence sits behind a repository boundary. PostgreSQL is implemented and tested locally. The published app still uses the browser adapter.
+- Step 3: chapter and arc Markdown are derived from the active branch, not independent facts. Archive lookup uses lexical and limited concept matching with participant names, not general semantic inference. Historical state is replayed against the current world, not a versioned world snapshot. Large histories still require full reads and summary reconstruction.
+- Step 4: travel duration and eligibility, inventory, dice, branching checkpoint history, and authorized inspection of delivered prompts, omitted evidence, tool arguments/results, token usage and failed turns. Current diagnostics are summaries only.
+- Validate the scenario against live model providers separately from deterministic stand-in and transport tests. The player-facing prompt excludes other holders’ private knowledge; distinct autonomous NPC generations are not implemented.
+- The current storage API assumes a trusted single-user installation. Do not expose it as an authenticated multi-user service. Large journals still need incremental persistence.

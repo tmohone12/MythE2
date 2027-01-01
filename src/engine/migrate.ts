@@ -48,10 +48,23 @@ export function engineFromWorld(world: World): EngineSnapshot {
 function sampleCampaign(world: World): CampaignState {
   const locations: Record<string, string> = {};
   const resources: Record<string, Record<string, number>> = {};
+  const inventory: CampaignState["inventory"] = {};
+  const relationships: CampaignState["relationships"] = {};
   for (const file of world.files) {
     const type = getType(world, file.typeId);
     if (type?.designation !== "character") continue;
     if (typeof file.values.home === "string" && file.values.home) locations[file.id] = file.values.home;
+    inventory[file.id] = [];
+    relationships[file.id] = {};
+    for (const field of type.fields) {
+      const value = file.values[field.key];
+      if (field.kind === "referenceList" && field.targetTypeId === "type-item" && Array.isArray(value)) {
+        inventory[file.id].push(...value);
+      } else if (field.key !== "home" && (field.kind === "reference" || field.kind === "referenceList") &&
+                 (typeof value === "string" || Array.isArray(value)) && value.length) {
+        relationships[file.id][field.key] = structuredClone(value);
+      }
+    }
     resources[file.id] = { marks: file.id === "char-aurion" ? 10 : file.id === "char-lysara" ? 4 : 3 };
   }
   return {
@@ -60,6 +73,8 @@ function sampleCampaign(world: World): CampaignState {
     name: "Ember Coast playthrough",
     calendarDay: 1,
     resources,
+    inventory,
+    relationships,
     locations,
   };
 }

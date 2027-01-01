@@ -67,7 +67,7 @@ export function validateChange(snapshot: EngineSnapshot, campaignId: string, cha
   if (!change.statement.trim()) throw new EngineError("Knowledge needs a statement.");
 }
 
-export function applyChange(snapshot: EngineSnapshot, campaignId: string, change: ProposedChange): void {
+function applyChange(snapshot: EngineSnapshot, campaignId: string, change: ProposedChange, eventId: string): void {
   validateChange(snapshot, campaignId, change);
   const current = campaign(snapshot, campaignId);
   if (change.kind === "transfer") {
@@ -105,7 +105,8 @@ export function applyChange(snapshot: EngineSnapshot, campaignId: string, change
     return;
   }
   const existing = snapshot.knowledge.find(
-    (item) => item.holderId === change.holderId && item.statement === change.statement,
+    (item) => item.campaignId === campaignId && item.holderId === change.holderId &&
+      item.statement === change.statement.trim(),
   );
   if (existing) {
     existing.believedTrue = change.believedTrue;
@@ -114,7 +115,8 @@ export function applyChange(snapshot: EngineSnapshot, campaignId: string, change
     return;
   }
   snapshot.knowledge.push({
-    id: newId("know"),
+    // Replay must recreate the same record without trusting a caller-supplied knowledge ID.
+    id: `know-${eventId}`,
     campaignId,
     holderId: change.holderId,
     subjectId: change.subjectId,
@@ -150,10 +152,11 @@ export function commitProposal(
   const createdAt = new Date().toISOString();
   const events: LedgerEvent[] = [];
   for (const change of proposal.changes) {
-    applyChange(next, proposal.campaignId, change);
+    const eventId = newId("evt");
+    applyChange(next, proposal.campaignId, change, eventId);
     validateSnapshot(next);
     events.push({
-      id: newId("evt"),
+      id: eventId,
       turnId: proposal.turnId,
       campaignId: proposal.campaignId,
       idempotencyKey: proposal.idempotencyKey,
@@ -182,7 +185,7 @@ export function replayEvents(start: EngineSnapshot, events: LedgerEvent[]): Engi
   const next = structuredClone(start);
   for (const event of events) {
     if (event.kind === "seed" || event.kind === "world_saved") continue;
-    applyChange(next, event.campaignId, event.payload as unknown as ProposedChange);
+    applyChange(next, event.campaignId, event.payload as unknown as ProposedChange, event.id);
   }
   return next;
 }

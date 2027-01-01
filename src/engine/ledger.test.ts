@@ -1,8 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { SAMPLE_CAMPAIGN_ID } from "./migrate";
+import { commitProposal, replayEvents } from "./apply";
+import { createSampleEngine, SAMPLE_CAMPAIGN_ID } from "./migrate";
 import { createMemoryEngineRepository } from "./memory";
 
 describe("event ledger", () => {
+  it("keeps the same character's promise independent in two campaigns", () => {
+    const snapshot = createSampleEngine();
+    const promise = snapshot.knowledge.find((item) => item.id === "know-lysara-promise")!;
+    const campaignId = "second-playthrough";
+    snapshot.campaigns.push({ ...structuredClone(snapshot.campaigns[0]), id: campaignId });
+    const committed = commitProposal(snapshot, [], {
+      campaignId, turnId: "turn-promise", idempotencyKey: "second:promise",
+      changes: [{
+        kind: "set_knowledge", holderId: promise.holderId, subjectId: promise.subjectId,
+        statement: promise.statement, believedTrue: false, visibility: "public",
+      }],
+    });
+    expect(committed.snapshot.knowledge).toContainEqual(promise);
+    expect(replayEvents(snapshot, committed.events)).toEqual(committed.snapshot);
+    expect(committed.snapshot.knowledge).toContainEqual(expect.objectContaining({
+      campaignId, statement: promise.statement, believedTrue: false, visibility: "public",
+    }));
+  });
+
   it("does not duplicate a transfer or advance the calendar twice when a turn is retried", async () => {
     const repo = createMemoryEngineRepository();
     const before = await repo.load();

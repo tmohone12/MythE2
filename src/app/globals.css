@@ -659,3 +659,12 @@ button.button.primary {
     font-size: 0.82rem;
   }
 }
+.turn-receipt {
+  border-top: 1px solid var(--line);
+  padding: 1rem 0;
+  font: 0.84rem/1.6 var(--font-sans), sans-serif;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.turn-receipt summary { cursor: pointer; color: var(--gold-soft); }
+.turn-receipt p { margin: .4rem 0; }

@@ -17,4 +17,4 @@ Every coding agent working in this repository must follow [docs/ENGINEERING_GUID
 
 ## Storage note
 
-The guideline names PostgreSQL as the persistence target. When `DATABASE_URL` is set on the server, the app uses the Postgres repository and runs migrations on startup. The Grok-hosted publish must not set or request a database, so that copy keeps the browser storage adapter. Schema and migrations for PostgreSQL live in `db/migrations/`, not in a top-level `migrations/` folder, because a top-level migrations folder makes publish try to create a hosted database. VPS deploy files live in `deploy/vps/`.
+MythE2 is a greenfield rebuild. Use only this repository's design rules. One server owns the private file vault defined in section 6. No database service, browser persistence fallback or automatic data import. Accept player commands, never client-supplied campaign snapshots. Use isolated temporary vaults and the stand-in for tests.

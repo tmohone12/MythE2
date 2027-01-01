@@ -1,8 +1,14 @@
 import type { EngineSnapshot, KnowledgeRecord } from "./types";
 
-export function knowledgeFor(snapshot: EngineSnapshot, holderId: string): KnowledgeRecord[] {
+export function knowledgeFor(
+  snapshot: EngineSnapshot,
+  campaignId: string,
+  holderId: string,
+): KnowledgeRecord[] {
   return snapshot.knowledge.filter(
-    (record) => record.holderId === holderId || record.visibility === "public",
+    (record) =>
+      record.campaignId === campaignId &&
+      (record.holderId === holderId || record.visibility === "public"),
   );
 }
 
@@ -12,7 +18,17 @@ export function truthField(snapshot: EngineSnapshot, entityId: string, field: st
   return entity.fields[field] ?? null;
 }
 
-export function holderBelieves(snapshot: EngineSnapshot, holderId: string, statement: string): boolean | null {
-  const record = snapshot.knowledge.find((item) => item.holderId === holderId && item.statement === statement);
+export function holderBelieves(
+  snapshot: EngineSnapshot,
+  campaignId: string,
+  holderId: string,
+  statement: string,
+): boolean | null {
+  const record = snapshot.knowledge.find(
+    (item) =>
+      item.campaignId === campaignId &&
+      item.holderId === holderId &&
+      item.statement === statement,
+  );
   return record ? record.believedTrue : null;
 }

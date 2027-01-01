@@ -8,20 +8,22 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "control": "tsx scripts/control.ts"
   },
   "dependencies": {
     "next": "15.5.31",
-    "pg": "^8.23.1",
     "react": "19.1.0",
-    "react-dom": "19.1.0"
+    "react-dom": "19.1.0",
+    "tsx": "^4.23.18",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@types/node": "^22.20.8",
-    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/ws": "^8.18.2",
     "eslint": "^9",
     "eslint-config-next": "15.5.31",
     "typescript": "^5",

@@ -3,21 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useAppData } from "@/components/AppData";
-import { SAMPLE_CAMPAIGN_ID } from "@/engine/migrate";
-import { getClientStore } from "@/storage/client";
-import type { StoryMessage, StoryRecord } from "@/storage/types";
-import { formatPlayerAction, parseComposerCommand, type ActionMode } from "@/story/actions";
-import { findMentionedPlace } from "@/story/context";
-import { undoLastTurn, withoutLastNarrator } from "@/story/history";
+import type { SceneView } from "@/storage/types";
+import { parseComposerCommand, type ActionMode } from "@/story/actions";
 import { newId } from "@/world/ids";
 import { StoryText } from "./StoryText";
-
-interface Message {
-  id: string;
-  role: "player" | "narrator";
-  content: string;
-  actionMode?: ActionMode | null;
-}
 
 const PLACEHOLDERS: Record<ActionMode, string> = {
   do: "What do you do?",
@@ -25,164 +14,62 @@ const PLACEHOLDERS: Record<ActionMode, string> = {
   story: "What happens next?",
 };
 
-function toView(message: StoryMessage): Message {
-  return {
-    id: message.id,
-    role: message.role,
-    content: message.content,
-    actionMode: message.action_mode,
-  };
-}
-
-function toStored(message: Message): StoryMessage {
-  return {
-    id: message.id,
-    role: message.role,
-    content: message.content,
-    action_mode: message.actionMode ?? null,
-  };
-}
-
-export function PlayScreen({
-  story,
-  initialMessages,
-}: {
-  story: StoryRecord;
-  initialMessages: StoryMessage[];
-}) {
+export function PlayScreen({ initial }: { initial: SceneView }) {
   const { world, refreshStories } = useAppData();
-  const [messages, setMessages] = useState<Message[]>(initialMessages.map(toView));
-  const [placeId, setPlaceId] = useState(story.place_id);
+  const [current, setCurrent] = useState(initial);
+  const {story, messages, latest} = current;
+  const placeId = story.place_id;
+  const receipt = latest?.receipt;
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<ActionMode>("do");
   const [composing, setComposing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [live, setLive] = useState("");
+  const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const started = useRef(false);
   const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const storyRef = useRef(story);
+
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, live, composing]);
+  }, [messages, busy, composing]);
 
   useEffect(() => {
-    if (started.current || initialMessages.length > 0) return;
+    if (started.current || initial.messages.length > 0) return;
     started.current = true;
-    void narrate("open", messages, placeId);
+    void narrate("open");
     // Opening runs once for a new story.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialMessages.length, story.id]);
+  }, [initial.messages.length, story.id]);
 
   useEffect(() => {
     if (composing) input.current?.focus();
   }, [composing]);
 
-  async function persist(nextMessages: Message[], nextPlace = placeId) {
-    const store = await getClientStore();
-    const previousPlace = storyRef.current.place_id;
-    const nextStory = {
-      ...storyRef.current,
-      place_id: nextPlace,
-      updated_at: new Date().toISOString(),
-    };
-    storyRef.current = nextStory;
-    await store.saveStory(nextStory);
-    await store.saveMessages(nextStory.id, nextMessages.map(toStored));
-    if (nextPlace && nextPlace !== previousPlace) {
-      const lastPlayer = [...nextMessages].reverse().find((message) => message.role === "player");
-      await store.commitTurn({
-        turnId: lastPlayer?.id ?? newId("turn"),
-        idempotencyKey: `story:${nextStory.id}:move:${lastPlayer?.id ?? "open"}:${nextPlace}`,
-        campaignId: SAMPLE_CAMPAIGN_ID,
-        changes: [{ kind: "move", entityId: nextStory.character_id, locationId: nextPlace }],
-      });
-    }
-    await refreshStories();
-  }
-
-  async function narrate(
-    kind: "open" | "turn" | "continue" | "retry",
-    history: Message[],
-    nextPlace: string | null,
-    body?: { text: string; mode: ActionMode },
-  ) {
+  async function narrate(kind: "open" | "turn" | "retry" | "undo" | "continue", body?: {text:string;mode:ActionMode}) {
+    if (pending.current) return false;
+    pending.current = true;
     setBusy(true);
     setError("");
-    setLive("");
     try {
-      const store = await getClientStore();
-      const narrator = await store.loadNarrator();
       const response = await fetch("/api/narrate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          kind,
-          text: body?.text,
-          mode: body?.mode,
-          world,
-          characterId: story.character_id,
-          characterSlug: story.character_slug,
-          placeId: nextPlace,
-          history: history.map(toStored),
-          provider: narrator.provider,
-          keys: narrator.keys,
-        }),
+        method:"POST", headers:{"content-type":"application/json"},
+        body: JSON.stringify({kind, storyId:story.id, revision:current.revision, requestId:newId("request"), ...body}),
       });
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-        setError(payload?.error || "The narrator could not answer. Try again in a moment.");
-        return false;
-      }
-      if (!response.body) {
-        setError("The narrator could not answer. Try again in a moment.");
-        return false;
-      }
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let full = "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        full += decoder.decode(value, { stream: true });
-        setLive(full);
-      }
-      const finished = full.trim();
-      if (finished) {
-        const next = [
-          ...history,
-          { id: newId("msg"), role: "narrator" as const, content: finished, actionMode: null },
-        ];
-        setMessages(next);
-        await persist(next, nextPlace);
-      }
-      setLive("");
+      const result = await response.json();
+      if (!response.ok) { setError(result.error || "Could not save turn."); return false; }
+      setCurrent(result);
+      void refreshStories().catch(() => setError("Saved. Reload to update the library."));
       return true;
     } catch {
-      setError("The narrator could not answer. Check the connection and try again.");
+      setError("Turn not confirmed. Reload before continuing.");
       return false;
     } finally {
+      pending.current = false;
       setBusy(false);
     }
-  }
-
-  async function sendTurn(text: string, actionMode: ActionMode) {
-    const formatted = formatPlayerAction(actionMode, text);
-    const mentioned = findMentionedPlace(world, formatted);
-    const nextPlace = mentioned?.id ?? placeId;
-    const next = [
-      ...messages,
-      { id: newId("msg"), role: "player" as const, content: formatted, actionMode },
-    ];
-    setDraft("");
-    setComposing(false);
-    setMessages(next);
-    setPlaceId(nextPlace);
-    await persist(next, nextPlace);
-    await narrate("turn", next, nextPlace, { text, mode: actionMode });
   }
 
   async function onSubmit(event: React.FormEvent) {
@@ -197,36 +84,31 @@ export function PlayScreen({
     if (command.command === "continue") {
       setDraft("");
       setComposing(false);
-      await narrate("continue", messages, placeId);
+      await narrate("continue");
       return;
     }
     const text = draft.trim();
     if (!text) return;
-    await sendTurn(text, mode);
+    setComposing(false);
+    if (await narrate("turn", { text, mode })) setDraft("");
+    else setComposing(true);
   }
 
   async function onContinue() {
     if (busy) return;
     setComposing(false);
-    await narrate("continue", messages, placeId);
+    await narrate("continue");
   }
 
   async function onRetry() {
     if (busy) return;
     setComposing(false);
-    const next = withoutLastNarrator(messages.map(toStored)).map(toView);
-    setMessages(next);
-    await persist(next);
-    await narrate("retry", next, placeId);
+    await narrate("retry");
   }
 
   async function onUndo() {
-    if (busy) return;
     setComposing(false);
-    setError("");
-    const next = undoLastTurn(messages.map(toStored)).map(toView);
-    setMessages(next);
-    await persist(next);
+    await narrate("undo");
   }
 
   const canUndo = messages.length > 1 && !busy;
@@ -276,10 +158,10 @@ export function PlayScreen({
             message.role === "player" ? (
               <p
                 key={message.id}
-                className={message.actionMode === "story" ? "player-line story-action" : "player-line"}
+                className={message.action_mode === "story" ? "player-line story-action" : "player-line"}
               >
-                {message.actionMode && message.actionMode !== "story" ? (
-                  <span className="action-tag">{message.actionMode === "say" ? "Say" : "Do"}</span>
+                {message.action_mode && message.action_mode !== "story" ? (
+                  <span className="action-tag">{message.action_mode === "say" ? "Say" : "Do"}</span>
                 ) : null}
                 {message.content}
               </p>
@@ -287,8 +169,18 @@ export function PlayScreen({
               <StoryText key={message.id} text={message.content} />
             ),
           )}
-          {live ? <StoryText text={live} /> : null}
-          {busy && !live ? <p className="note">The story is writing…</p> : null}
+          {busy ? <p className="note">The story is writing…</p> : null}
+          {receipt && latest ? (
+            <details className="turn-receipt">
+              <summary>Day {receipt.day} · {world.files.find(file => file.id === placeId)?.name} · {receipt.marks} marks · Inspect turn</summary>
+              <p>{receipt.model} · {receipt.version} · {receipt.calls} model calls · {receipt.elapsedMs} ms</p>
+              <p>Tools: {receipt.tools.join(", ") || "None"} · {receipt.historyIds.length} recent messages</p>
+              <p>Sources: {receipt.sources.join(", ") || "None"} · {receipt.omitted} omitted</p>
+              <p>Proposed: {receipt.proposed.map(change => change.kind).join(", ") || "None"}</p>
+              <p>Committed: {latest.events.map(event => `${event.kind} (${event.id})`).join(", ") || "No changes"}</p>
+              <p>Do: pay 2 marks to Lysara Vael · go to The Glass Harbor · wait 1 day</p>
+            </details>
+          ) : null}
           <div ref={bottom} />
           {error ? <p className="error">{error}</p> : null}
         </div>

@@ -1,0 +1,83 @@
+import { restoreScene } from "@/story/journal";
+import { resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import { withVault, type VaultTx } from "@/storage/transaction";
+import { readWorldFiles, writeWorldFiles } from "@/storage/world-files";
+import { catalog, fileId, json, loadCampaign, saveSceneFiles } from "@/storage/story-files";
+import { EMPTY_KEYS, type NarratorSave, type SceneView } from "@/storage/types";
+import { SceneConflictError } from "@/storage/scene";
+import { GM_INSTRUCTIONS } from "@/story/gm-tools";
+import { NARRATOR_PROVIDERS } from "@/story/provider-choice";
+import { createSampleWorld } from "@/world/seed";
+import type { World } from "@/world/types";
+
+export function vault<T>(fn: (tx: VaultTx) => Promise<T>) {
+  const root = resolve(process.env.MYTHE2_DATA_DIR?.trim() || ".mythe2");
+  if (process.env.NODE_ENV === "test" && !process.env.MYTHE2_DATA_DIR) throw new Error("Tests require an isolated directory.");
+  return withVault(root, fn);
+}
+
+export async function loadWorld(tx: VaultTx) {
+  const world = await readWorldFiles(tx);
+  if (world) return world;
+  if (await tx.read("world/changes.jsonl") !== null || await tx.read("stories/index.json") !== null) {
+    throw new Error("Missing world manifest; refusing to reseed.");
+  }
+  const seed = createSampleWorld();
+  writeWorldFiles(tx, seed);
+  if (await tx.read("gm/instructions.md") === null) tx.write("gm/instructions.md", GM_INSTRUCTIONS);
+  tx.append("world/changes.jsonl", { id: randomUUID(), kind: "seed", worldId: seed.id });
+  return seed;
+}
+
+export async function saveWorld(tx: VaultTx, next: World) {
+  const current = await loadWorld(tx);
+  const changes = next.files.filter(item => JSON.stringify(current.files.find(old => old.id === item.id)) !== JSON.stringify(item));
+  const removed = current.files.filter(old => !next.files.some(item => item.id === old.id)).map(item => item.id);
+  for (const story of await catalog(tx)) {
+    const current = await loadCampaign(tx,story.id);
+    if (!current) throw new SceneConflictError();
+    try {
+      restoreScene(next,story.id,story.character_id,story.place_id,current.scene.story.journal ?? [],current.initial);
+    } catch { throw new SceneConflictError("This edit would break an existing campaign."); }
+  }
+  writeWorldFiles(tx, next);
+  tx.append("world/changes.jsonl", { id: randomUUID(), kind: "world_saved", worldId: next.id, at: new Date().toISOString(),
+    name: next.name, summary: next.summary, types: next.types, changes, removed });
+}
+
+export async function settings(tx: VaultTx): Promise<NarratorSave> {
+  const raw = await tx.read("private/narrator.json");
+  if (raw === null) return {provider:"auto", keys:{...EMPTY_KEYS}};
+  const saved: NarratorSave = JSON.parse(raw);
+  if (!NARRATOR_PROVIDERS.includes(saved.provider) || Object.keys(EMPTY_KEYS).some(key => typeof saved.keys[key as keyof typeof EMPTY_KEYS] !== "string")) throw new Error("Invalid narrator settings.");
+  return saved;
+}
+
+export async function configure(tx: VaultTx, incoming: NarratorSave) {
+  if (!NARRATOR_PROVIDERS.includes(incoming?.provider)) throw new Error("Unknown narrator.");
+  const { keys } = await settings(tx);
+  for (const key of Object.keys(EMPTY_KEYS) as (keyof typeof EMPTY_KEYS)[]) {
+    keys[key] = incoming.keys[key]?.trim() || keys[key];
+  }
+  tx.write("private/narrator.json", json({provider:incoming.provider, keys}));
+}
+
+export async function start(tx: VaultTx, id: string, characterId: string) {
+  const world = await loadWorld(tx);
+  const existing = await loadCampaign(tx, fileId(id));
+  if (existing) {
+    if (existing.scene.story.character_id !== characterId) throw new SceneConflictError();
+    return;
+  }
+  const actor = world.files.find(item => item.id === characterId);
+  if (!actor || !world.types.some(type => type.id === actor.typeId && type.designation === "character")) throw new Error("Unknown character.");
+  await saveSceneFiles(tx, world, {id,character_id:actor.id,character_name:actor.name,character_slug:actor.slug,
+    place_id:typeof actor.values.home === "string" ? actor.values.home : null,updated_at:new Date().toISOString()}, [], null);
+}
+
+export type Campaign = NonNullable<Awaited<ReturnType<typeof loadCampaign>>>;
+export function view({scene, revision}: Campaign): SceneView {
+  const {journal, ...story} = scene.story;
+  return { story, revision, messages:scene.messages, latest:journal?.at(-1) };
+}

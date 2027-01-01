@@ -45,3 +45,5 @@ next-env.d.ts
 
 # local database
 .pglite/
+# Private file vault
+.mythe2/
