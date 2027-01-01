@@ -262,7 +262,7 @@ function standInStoryChanges(
 
 function describeOutcome(payload: Record<string, unknown>): string {
   if (payload.kind === "transfer") return `Paid ${String(payload.amount)} ${String(payload.resource)}.`;
-  if (payload.kind === "move") return "Travel already resolved.";
+  if (payload.kind === "move") return payload.entityId ? "A character moved." : "Travel already resolved.";
   if (payload.kind === "advance_calendar") return `Waited ${String(payload.days)} day(s).`;
   if (payload.kind === "update_entity") return "A character's mood or stance changed.";
   return "A mechanical change was applied.";

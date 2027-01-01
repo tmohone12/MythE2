@@ -57,7 +57,19 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
   const [current, setCurrent] = useState(initial);
   const {story, messages, latest} = current;
   const placeId = story.place_id;
-  const placePath = placeId ? placePathLabel(worldPlaceLookup(world), placeId) : "";
+  const placeLookup = (id: string) => {
+    const fromWorld = worldPlaceLookup(world)(id);
+    if (fromWorld) return fromWorld;
+    const created = current.playRecords?.find((record) => record.id === id && record.typeId === "type-place");
+    if (!created) return undefined;
+    return {
+      id: created.id,
+      name: created.name,
+      parentId: typeof created.values.parent === "string" ? created.values.parent : null,
+      kind: typeof created.values.kind === "string" ? created.values.kind : "",
+    };
+  };
+  const placePath = placeId ? placePathLabel(placeLookup, placeId) : "";
   const receipt = latest?.receipt;
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<ActionMode>("do");

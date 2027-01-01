@@ -85,6 +85,13 @@ export function validateSnapshot(snapshot: EngineSnapshot): void {
     campaign.worldEvents ??= [];
     campaign.simTicks ??= [];
     ensureCampaignPlayState(campaign);
+    if (campaign.playerCharacterId) {
+      const player = entityById(snapshot, campaign.playerCharacterId);
+      const playerType = player ? snapshot.types.find((item) => item.id === player.typeId) : undefined;
+      if (!player || playerType?.designation !== "character") {
+        throw new EngineError("A campaign player must be a real character.");
+      }
+    }
     for (const [entityId, status] of Object.entries(campaign.statuses ?? {})) {
       if (!entityById(snapshot, entityId)) throw new EngineError("A campaign status points at a missing character.");
       if (!isCharacterStatus(status)) throw new EngineError("A campaign status is not allowed.");

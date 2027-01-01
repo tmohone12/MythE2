@@ -285,6 +285,7 @@ export function validateStoryPackage(input: unknown): ValidationResult {
       }
       scene.timeLabel = start.timeLabel;
       scene.participantIds = [...start.participantIds];
+      campaign.playerCharacterId = start.playerCharacterId;
       snapshot.knowledge = start.knowledge.map((record) => ({ ...record, campaignId: campaign.id }));
       validateSnapshot(snapshot);
     } catch (error) {

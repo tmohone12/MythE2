@@ -4,9 +4,9 @@ import { composePortraitPrompt, composeScenePrompt, type SceneHint } from "@/ima
 import { generateImage, ImageError, imageStatus } from "@/image/providers";
 import { publicImage, readStoredImage, writeStoredImage, type ImageKind } from "@/image/store";
 import { getFile, getType } from "@/world/lookup";
-import { charactersIn } from "@/world/resolve";
 import { loadWorld, vault } from "./vault";
 import { loadCampaign, fileId } from "@/storage/story-files";
+import { restoreScene } from "@/story/journal";
 
 export interface ImageRequest {
   kind: ImageKind;
@@ -49,15 +49,27 @@ export async function previewImage(input: ImageRequest) {
     const storyId = input.storyId || input.entityId;
     const campaign = await loadCampaign(tx, fileId(storyId));
     if (!campaign) throw new Error("That story is gone.");
-    const placeId = campaign.scene.story.place_id;
+    const restored = restoreScene(world, storyId, campaign.scene.story.character_id, campaign.scene.story.place_id, campaign.scene.story.journal ?? [], campaign.initial, campaign.overlay);
+    const placeId = restored.snapshot.scenes[0]?.locationId ?? campaign.scene.story.place_id;
+    const placeEntity = placeId ? restored.snapshot.entities.find((item) => item.id === placeId) : undefined;
     const place = placeId ? getFile(world, placeId) : undefined;
-    const people = charactersIn(world).filter((file) => {
-      const home = file.values.home;
-      return file.id === campaign.scene.story.character_id || (placeId && home === placeId);
-    });
+    const present = new Set(restored.snapshot.scenes[0]?.participantIds ?? []);
+    const people = restored.snapshot.entities
+      .filter((entity) => present.has(entity.id))
+      .map((entity) => getFile(world, entity.id) ?? {
+        id: entity.id,
+        slug: entity.slug,
+        typeId: entity.typeId,
+        name: entity.name,
+        values: entity.fields,
+      });
     const composed = composeScenePrompt(world, art, {
-      title: place?.name || world.name,
-      setting: typeof place?.values.explanation === "string" ? place.values.explanation : world.summary,
+      title: place?.name || placeEntity?.name || world.name,
+      setting: typeof place?.values.explanation === "string"
+        ? place.values.explanation
+        : typeof placeEntity?.fields.explanation === "string"
+          ? placeEntity.fields.explanation
+          : world.summary,
       people,
       hint: hintOf(input),
     });

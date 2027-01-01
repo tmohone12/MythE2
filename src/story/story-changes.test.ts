@@ -153,6 +153,60 @@ describe("lasting story changes", () => {
     });
   });
 
+  function sceneOf(record: ReturnType<typeof startScene>) {
+    return record.snapshot.scenes[0];
+  }
+
+  it("keeps the scene with the player when an NPC moves away, and undo restores the NPC", () => {
+    const start = startScene(world, "npc-away", actor, "place-emberhold");
+    const gm = createGM(start, start.snapshot.campaigns[0].id, actor);
+    const moved = stageChanges(start, "away-1", actor, gm.update([
+      { kind: "move", entityId: "char-lysara", locationId: "place-emberhold-hall" },
+    ]));
+    expect(sceneOf(moved.record).locationId).toBe("place-emberhold");
+    expect(sceneOf(moved.record).participantIds).toContain(actor);
+    expect(sceneOf(moved.record).participantIds).not.toContain("char-lysara");
+    expect(moved.record.snapshot.campaigns[0].locations["char-lysara"]).toBe("place-emberhold-hall");
+    const restored = restoreScene(world, "npc-away", actor, "place-emberhold", [moved.entry]);
+    expect(restored.snapshot.scenes[0].locationId).toBe("place-emberhold");
+    expect(restored.snapshot.scenes[0].participantIds).toContain(actor);
+    const undone = restoreScene(world, "npc-away", actor, "place-emberhold", []);
+    expect(undone.snapshot.scenes[0].locationId).toBe("place-emberhold");
+    expect(undone.snapshot.scenes[0].participantIds).toContain("char-lysara");
+    expect(undone.snapshot.campaigns[0].locations["char-lysara"]).toBe("place-emberhold");
+  });
+
+  it("adds an NPC who moves into the player's place, and undo removes them again", () => {
+    const start = startScene(world, "npc-in", actor, "place-emberhold");
+    expect(sceneOf(start).participantIds).not.toContain("char-maera");
+    const gm = createGM(start, start.snapshot.campaigns[0].id, actor);
+    const moved = stageChanges(start, "in-1", actor, gm.update([
+      { kind: "move", entityId: "char-maera", locationId: "place-emberhold" },
+    ]));
+    expect(sceneOf(moved.record).locationId).toBe("place-emberhold");
+    expect(sceneOf(moved.record).participantIds).toEqual(expect.arrayContaining([actor, "char-lysara", "char-maera"]));
+    const undone = restoreScene(world, "npc-in", actor, "place-emberhold", []);
+    expect(undone.snapshot.scenes[0].participantIds).not.toContain("char-maera");
+    expect(undone.snapshot.campaigns[0].locations["char-maera"]).toBe("place-harbor");
+  });
+
+  it("moves the scene only when the player moves, and undo returns the player", () => {
+    const start = startScene(world, "player-move", actor, "place-emberhold");
+    const moved = stageChanges(start, "player-1", actor, [
+      { kind: "move", entityId: actor, locationId: "place-harbor" },
+    ]);
+    expect(sceneOf(moved.record).locationId).toBe("place-harbor");
+    expect(sceneOf(moved.record).participantIds).toContain(actor);
+    expect(sceneOf(moved.record).participantIds).toContain("char-maera");
+    expect(sceneOf(moved.record).participantIds).not.toContain("char-lysara");
+    const restored = restoreScene(world, "player-move", actor, "place-emberhold", [moved.entry]);
+    expect(restored.snapshot.scenes[0].locationId).toBe("place-harbor");
+    const undone = restoreScene(world, "player-move", actor, "place-emberhold", []);
+    expect(undone.snapshot.scenes[0].locationId).toBe("place-emberhold");
+    expect(undone.snapshot.campaigns[0].locations[actor]).toBe("place-emberhold");
+    expect(undone.snapshot.scenes[0].participantIds).toContain("char-lysara");
+  });
+
   it("saves story changes with the turn so a later restore matches", async () => {
     const files = new Map<string, string>();
     const tx = {

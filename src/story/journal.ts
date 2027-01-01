@@ -48,6 +48,7 @@ export function startScene(world: World, storyId: string, actor: string, origin:
     }
     campaign.worldEvents ??= [];
     campaign.simTicks ??= [];
+    campaign.playerCharacterId = actor;
     ensureCampaignPlayState(campaign);
     validateSnapshot(snapshot);
     return emptyRecord(snapshot);
@@ -66,6 +67,7 @@ export function startScene(world: World, storyId: string, actor: string, origin:
   campaign.factions ??= {};
   campaign.worldEvents ??= [];
   campaign.simTicks ??= [];
+  campaign.playerCharacterId = actor;
   ensureCampaignPlayState(campaign);
   validateSnapshot(snapshot);
   return emptyRecord(snapshot);

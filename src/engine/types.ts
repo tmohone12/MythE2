@@ -134,6 +134,8 @@ export interface CampaignState {
   createdIds?: string[];
   /** Simple held-item list until full inventory exists. */
   heldItems?: Record<string, HeldItem[]>;
+  /** The player character for this playthrough. Scene location follows this character only. */
+  playerCharacterId?: string;
 }
 
 export interface SceneState {

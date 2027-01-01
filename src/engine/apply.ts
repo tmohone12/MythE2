@@ -230,7 +230,8 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
   if (change.kind === "move") {
     current.locations[change.entityId] = change.locationId;
     const scene = snapshot.scenes.find((item) => item.campaignId === campaignId);
-    if (scene && scene.participantIds.includes(change.entityId)) {
+    // Only the player character carries the scene. An NPC move changes who is present.
+    if (scene && current.playerCharacterId && change.entityId === current.playerCharacterId) {
       scene.locationId = change.locationId;
     }
     refreshSceneParticipants(snapshot, campaignId);
