@@ -1,0 +1,34 @@
+import type { Metadata } from "next";
+import { Cormorant_Garamond, Source_Sans_3 } from "next/font/google";
+import "./globals.css";
+
+const display = Cormorant_Garamond({
+  variable: "--font-display",
+  subsets: ["latin"],
+  weight: ["500", "600"],
+});
+
+const sans = Source_Sans_3({
+  variable: "--font-sans",
+  subsets: ["latin"],
+  weight: ["400", "600"],
+});
+
+export const metadata: Metadata = {
+  title: "MythEngine",
+  description: "Build a world as typed files, then read it as a story.",
+};
+
+export const dynamic = "force-dynamic";
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en">
+      <body className={`${display.variable} ${sans.variable}`}>{children}</body>
+    </html>
+  );
+}

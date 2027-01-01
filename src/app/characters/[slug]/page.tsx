@@ -1,0 +1,47 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { DefinitionBlocks, LinkedBlocks } from "@/components/DefinitionBlocks";
+import { PlayerShell } from "@/components/PlayerShell";
+import { loadWorld } from "@/server/store";
+import { getFileBySlug, getType } from "@/world/lookup";
+import { characterPage } from "@/world/resolve";
+
+export default async function CharacterPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const world = await loadWorld();
+  const file = getFileBySlug(world, slug);
+  const type = file ? getType(world, file.typeId) : undefined;
+  if (!file || type?.designation !== "character") notFound();
+  const page = characterPage(world, file);
+  const culture = page.definitions.find((group) => group.fieldKey === "culture")?.files[0];
+  const race = page.definitions.find((group) => group.fieldKey === "race")?.files[0];
+
+  return (
+    <PlayerShell>
+      <main className="page">
+        <p className="kicker">Character</p>
+        <h1>{page.name}</h1>
+        <p className="meta">
+          {[race?.name, culture?.name].filter(Boolean).join(" · ")}
+        </p>
+
+        <h2>Bio</h2>
+        <p className="prose narration">{page.bio}</p>
+
+        <h2>Appearance</h2>
+        <p className="prose narration">{page.appearance}</p>
+
+        <DefinitionBlocks groups={page.definitions} />
+        <LinkedBlocks groups={page.links} />
+
+        <p className="meta" style={{ marginTop: 40 }}>
+          <Link href="/">Back to the world</Link>
+        </p>
+      </main>
+    </PlayerShell>
+  );
+}

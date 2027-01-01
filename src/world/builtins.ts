@@ -1,0 +1,141 @@
+import type { FileType } from "./types";
+
+export const TYPE_CHARACTER = "type-character";
+export const TYPE_RACE = "type-race";
+export const TYPE_CULTURE = "type-culture";
+export const TYPE_GOD = "type-god";
+export const TYPE_PLACE = "type-place";
+export const TYPE_ITEM = "type-item";
+
+export const BUILTIN_TYPES: FileType[] = [
+  {
+    id: TYPE_CHARACTER,
+    slug: "character",
+    name: "Character",
+    builtIn: true,
+    designation: "character",
+    fields: [
+      { key: "bio", label: "Bio", kind: "longtext", role: "bio", required: true },
+      {
+        key: "appearance",
+        label: "Appearance",
+        kind: "longtext",
+        role: "appearance",
+        required: true,
+      },
+      {
+        key: "race",
+        label: "Race",
+        kind: "reference",
+        targetTypeId: TYPE_RACE,
+        required: true,
+      },
+      {
+        key: "culture",
+        label: "Culture",
+        kind: "reference",
+        targetTypeId: TYPE_CULTURE,
+        required: true,
+      },
+      {
+        key: "gods",
+        label: "Gods",
+        kind: "referenceList",
+        targetTypeId: TYPE_GOD,
+      },
+      {
+        key: "home",
+        label: "Home",
+        kind: "reference",
+        targetTypeId: TYPE_PLACE,
+      },
+    ],
+  },
+  {
+    id: TYPE_RACE,
+    slug: "race",
+    name: "Race",
+    builtIn: true,
+    designation: "definition",
+    fields: [
+      {
+        key: "explanation",
+        label: "Explanation",
+        kind: "longtext",
+        role: "explanation",
+        required: true,
+      },
+    ],
+  },
+  {
+    id: TYPE_CULTURE,
+    slug: "culture",
+    name: "Culture",
+    builtIn: true,
+    designation: "definition",
+    fields: [
+      {
+        key: "explanation",
+        label: "Explanation",
+        kind: "longtext",
+        role: "explanation",
+        required: true,
+      },
+    ],
+  },
+  {
+    id: TYPE_GOD,
+    slug: "god",
+    name: "God",
+    builtIn: true,
+    designation: "definition",
+    fields: [
+      {
+        key: "explanation",
+        label: "Explanation",
+        kind: "longtext",
+        role: "explanation",
+        required: true,
+      },
+      { key: "domain", label: "Domain", kind: "text" },
+    ],
+  },
+  {
+    id: TYPE_PLACE,
+    slug: "place",
+    name: "Place",
+    builtIn: true,
+    designation: "place",
+    fields: [
+      {
+        key: "explanation",
+        label: "Description",
+        kind: "longtext",
+        role: "explanation",
+        required: true,
+      },
+      {
+        key: "parent",
+        label: "Within",
+        kind: "reference",
+        targetTypeId: TYPE_PLACE,
+      },
+    ],
+  },
+  {
+    id: TYPE_ITEM,
+    slug: "item",
+    name: "Item",
+    builtIn: true,
+    designation: null,
+    fields: [
+      {
+        key: "explanation",
+        label: "Description",
+        kind: "longtext",
+        role: "explanation",
+        required: true,
+      },
+    ],
+  },
+];
