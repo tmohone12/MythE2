@@ -282,6 +282,56 @@ export function createAuthoringServer(vaultPath = resolveVaultPath(), pathRoot =
   );
 
   server.registerTool(
+    "get_campaign_state",
+    {
+      title: "Get campaign play state",
+      description: "Read one playthrough's character statuses, lasting bonds, locations, held items, and records the narrator created during play. Older stories without these fields still load; missing status means alive.",
+      inputSchema: z.object({
+        storyId: z.string().describe("Campaign id started with start_campaign."),
+      }),
+    },
+    async ({ storyId }) => run(async () => {
+      const { loadCampaign } = await import("@/storage/story-files");
+      const { restoreScene } = await import("@/story/journal");
+      const { readWorldFiles } = await import("@/storage/world-files");
+      const { withVault } = await import("@/storage/transaction");
+      return withVault(vaultPath, async (tx) => {
+        const world = await readWorldFiles(tx);
+        const current = await loadCampaign(tx, storyId);
+        if (!world || !current) throw new Error("Unknown story.");
+        const restored = restoreScene(world, storyId, current.scene.story.character_id, current.scene.story.place_id, current.scene.story.journal ?? [], current.initial, current.overlay);
+        const campaign = restored.snapshot.campaigns[0];
+        return {
+          storyId,
+          statuses: campaign.statuses ?? {},
+          bonds: campaign.bonds ?? [],
+          locations: campaign.locations,
+          heldItems: campaign.heldItems ?? {},
+          createdIds: campaign.createdIds ?? [],
+        };
+      });
+    }),
+  );
+
+  server.registerTool(
+    "get_story_change_log",
+    {
+      title: "Get the story change log",
+      description: "Read the append-only story change log for one playthrough. Each line is a turn's lasting changes, or a reversal after Undo.",
+      inputSchema: z.object({
+        storyId: z.string().describe("Campaign id started with start_campaign."),
+      }),
+    },
+    async ({ storyId }) => run(async () => {
+      const { withVault } = await import("@/storage/transaction");
+      return withVault(vaultPath, async (tx) => {
+        const raw = await tx.read(`stories/${storyId}/changes.jsonl`);
+        return { storyId, log: raw ? raw.trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [] };
+      });
+    }),
+  );
+
+  server.registerTool(
     "start_campaign",
     {
       title: "Start a campaign",

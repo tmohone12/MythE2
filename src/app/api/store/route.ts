@@ -1,4 +1,4 @@
-import { configure, loadWorld, saveWorld, settings, start, vault, view } from "@/server/vault";
+import { configure, deletePlayRecord, listPlayRecords, loadWorld, savePlayRecord, saveWorld, settings, start, vault, view } from "@/server/vault";
 import { defaultManifest, readManifest, readNarratorInstructions, writeManifest } from "@/authoring/manifest";
 import { validateStoryPackage } from "@/authoring/validate";
 import { STORY_SPEC_VERSION } from "@/authoring/types";
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
         case "start": await start(tx,body.id,body.characterId); break;
         case "scene": {
           const current = await loadCampaign(tx,body.id);
-          return Response.json({scene:current ? view(current) : null});
+          return Response.json({scene:current ? view(current, await loadWorld(tx)) : null});
         }
         case "listStories": return Response.json({stories:await catalog(tx)});
         case "loadNarrator": return Response.json({narrator:publicNarrator(await settings(tx))});
@@ -82,6 +82,13 @@ export async function POST(request: Request) {
           writeManifest(tx, next);
           return Response.json({ story: next });
         }
+        case "listPlayRecords": return Response.json({ records: await listPlayRecords(tx) });
+        case "savePlayRecord":
+          await savePlayRecord(tx, body.storyId, body.recordId, { name: body.name, values: body.values });
+          break;
+        case "deletePlayRecord":
+          await deletePlayRecord(tx, body.storyId, body.recordId);
+          break;
         default: return Response.json({error:"Unknown operation."},{status:400});
       }
       return Response.json({ok:true});

@@ -6,6 +6,7 @@ import { EngineError, type CampaignState, type SceneState, type KnowledgeRecord,
 import { validateSnapshot } from "@/engine/validate";
 import { isPersonaStateKey, PERSONA_STATE_LIMITS } from "@/world/persona";
 import type { World } from "@/world/types";
+import { ensureCampaignPlayState, isNarratorStoryChange, type PlayRecordOverlay } from "@/engine/story-changes";
 
 export interface Receipt {
   version: string;
@@ -47,6 +48,8 @@ export function startScene(world: World, storyId: string, actor: string, origin:
     }
     campaign.worldEvents ??= [];
     campaign.simTicks ??= [];
+    campaign.playerCharacterId = actor;
+    ensureCampaignPlayState(campaign);
     validateSnapshot(snapshot);
     return emptyRecord(snapshot);
   }
@@ -64,6 +67,8 @@ export function startScene(world: World, storyId: string, actor: string, origin:
   campaign.factions ??= {};
   campaign.worldEvents ??= [];
   campaign.simTicks ??= [];
+  campaign.playerCharacterId = actor;
+  ensureCampaignPlayState(campaign);
   validateSnapshot(snapshot);
   return emptyRecord(snapshot);
 }
@@ -178,7 +183,62 @@ export function stageClock(before: EngineRecord, cause: JournalEntry, changes: P
 }
 
 // Rebuild only from this playthrough's accepted events. Never rerun a text command on reload.
-export function restoreScene(world: World, storyId: string, actor: string, place: string | null, entries: JournalEntry[], initial?: InitialState) {
+export function applyPlayOverlay(record: EngineRecord, overlay?: PlayRecordOverlay | null): EngineRecord {
+  if (!overlay) return record;
+  const next = structuredClone(record);
+  const deleted = new Set(overlay.deleted ?? []);
+  if (deleted.size) {
+    next.snapshot.entities = next.snapshot.entities.filter((entity) => !deleted.has(entity.id));
+    for (const campaign of next.snapshot.campaigns) {
+      ensureCampaignPlayState(campaign);
+      campaign.createdIds = (campaign.createdIds ?? []).filter((id) => !deleted.has(id));
+      for (const id of deleted) {
+        delete campaign.locations[id];
+        delete campaign.inventory[id];
+        delete campaign.relationships[id];
+        delete campaign.resources[id];
+        delete campaign.statuses![id];
+        delete campaign.heldItems![id];
+      }
+      campaign.bonds = (campaign.bonds ?? []).filter((bond) => !deleted.has(bond.fromId) && !deleted.has(bond.toId));
+      for (const owner of Object.keys(campaign.inventory)) {
+        campaign.inventory[owner] = (campaign.inventory[owner] ?? []).filter((id) => !deleted.has(id));
+      }
+      for (const owner of Object.keys(campaign.heldItems ?? {})) {
+        campaign.heldItems![owner] = (campaign.heldItems![owner] ?? []).filter((item) => !deleted.has(item.itemId));
+      }
+      for (const [entityId, locationId] of Object.entries(campaign.locations)) {
+        if (deleted.has(locationId)) delete campaign.locations[entityId];
+      }
+    }
+    for (const entity of next.snapshot.entities) {
+      for (const [key, value] of Object.entries(entity.fields)) {
+        if (typeof value === "string" && deleted.has(value)) entity.fields[key] = null;
+        if (Array.isArray(value)) entity.fields[key] = value.filter((id) => !deleted.has(id));
+      }
+    }
+    next.snapshot.knowledge = next.snapshot.knowledge.filter((item) => !deleted.has(item.holderId) && (!item.subjectId || !deleted.has(item.subjectId)));
+    for (const scene of next.snapshot.scenes) {
+      scene.participantIds = scene.participantIds.filter((id) => !deleted.has(id));
+      if (deleted.has(scene.locationId)) {
+        const playerId = next.snapshot.campaigns[0]?.playerCharacterId;
+        const fallback = playerId ? next.snapshot.campaigns[0]?.locations[playerId] : undefined;
+        if (!fallback) throw new EngineError("That place cannot be deleted while the player is there.");
+        scene.locationId = fallback;
+      }
+    }
+  }
+  for (const [id, edit] of Object.entries(overlay.edits ?? {})) {
+    const entity = next.snapshot.entities.find((item) => item.id === id);
+    if (!entity) continue;
+    if (edit.name?.trim()) entity.name = edit.name.trim();
+    if (edit.values) entity.fields = { ...entity.fields, ...structuredClone(edit.values) };
+  }
+  validateSnapshot(next.snapshot);
+  return next;
+}
+
+export function restoreScene(world: World, storyId: string, actor: string, place: string | null, entries: JournalEntry[], initial?: InitialState, overlay?: PlayRecordOverlay | null) {
   const record = startScene(world, storyId, actor, entries[0]?.origin ?? place, initial);
   const campaignId = record.snapshot.campaigns[0].id;
   const seen = new Set<string>();
@@ -201,12 +261,13 @@ export function restoreScene(world: World, storyId: string, actor: string, place
       const clockOk = (event.kind === "set_faction_state" || event.kind === "world_event" ||
             event.kind === "record_sim_tick" || event.kind === "set_knowledge") &&
             events.some((item) => item.kind === "advance_calendar");
-      if (!(playerOk || clockOk || personaOk)) throw invalid();
+      const storyOk = isNarratorStoryChange(p as unknown as ProposedChange, actor) || event.kind === "set_knowledge";
+      if (!(playerOk || clockOk || personaOk || storyOk)) throw invalid();
       record.snapshot = replayEvents(record.snapshot, [event]);
       record.events.push(event);
     }
     record.turns.push(turn);
   }
   validateSnapshot(record.snapshot);
-  return record;
+  return applyPlayOverlay(record, overlay);
 }

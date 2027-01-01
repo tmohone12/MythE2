@@ -44,7 +44,7 @@ export async function playTurn(
   // Never hold the filesystem lock while waiting for a provider.
   const read = await vault(async tx => {
     const current = await loadCampaign(tx, cmd.storyId);
-    if (check(current, cmd)) return { replay: view(current!) };
+    if (check(current, cmd)) return { replay: view(current!, await loadWorld(tx)) };
     const world = await loadWorld(tx);
     const rawInstructions = await tx.read("gm/instructions.md");
     const story = await readManifest(tx);
@@ -72,7 +72,7 @@ export async function playTurn(
     // Rebuild from active Markdown, never from externally editable derived summaries.
     const archive = buildArchive(story.id, story.character_id, journal, next);
     const result = await runScene({kind:cmd.kind, storyId:story.id, replyId, journal, world, instructions, story: storyManifest, initial:current.initial,
-      archive, history:archive.current, placeId:story.place_id, characterId:story.character_id, characterSlug:story.character_slug,
+      overlay: current.overlay, archive, history:archive.current, placeId:story.place_id, characterId:story.character_id, characterSlug:story.character_slug,
       playerText:cmd.text, mode:cmd.mode, provider:narrator.provider, keys:narrator.keys, model:narrator.model, baseUrl:narrator.baseUrl}, generate, onText);
     updated.journal = [...(cmd.kind === "retry" ? journal.slice(0,-1) : journal), result.entry];
     updated.place_id = result.locationId;
@@ -80,11 +80,12 @@ export async function playTurn(
   }
   return vault(async tx => {
     const latest = await loadCampaign(tx,cmd.storyId);
-    if (check(latest,cmd)) return view(latest!);
+    if (check(latest,cmd)) return view(latest!, world);
     if (!isDeepStrictEqual(latest!.scene, current.scene) || !isDeepStrictEqual(await loadWorld(tx), world) ||
         composeNarratorInstructions(await tx.read("gm/instructions.md") ?? "", await readManifest(tx)) !== instructions) throw new SceneConflictError();
     await saveSceneFiles(tx,world,updated,next,lastMessageId(messages),cmd);
-    return view({ ...current, revision:current.revision+1, scene:{story:updated,messages:next} });
+    const savedCampaign = await loadCampaign(tx, cmd.storyId);
+    return view(savedCampaign!, world);
   }).then(async saved => {
     const advanced = saved.latest?.events.some(event => event.kind === "advance_calendar");
     const clocked = saved.latest?.events.some(event => event.kind === "record_sim_tick");

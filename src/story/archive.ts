@@ -20,7 +20,7 @@ export function buildArchive(storyId: string, actor: string, journal: readonly J
       throw new Error("Narrative memory scope mismatch.");
     }
     const cost = history.slice(turnStart, index + 1).reduce((sum, m) => sum + m.content.length, 0);
-    if (turnStart > start && (size + cost > chapterBudget || entry.events.some(e => e.kind === "move"))) {
+    if (turnStart > start && (size + cost > chapterBudget || entry.events.some(e => e.kind === "move" && e.payload.entityId === actor))) {
       chapters.push(history.slice(start, turnStart));
       start = turnStart;
       size = 0;

@@ -1,4 +1,16 @@
 import { newId } from "@/world/ids";
+import {
+  canSpeakOrAct,
+  ensureCampaignPlayState,
+  findCloseName,
+  isCharacterStatus,
+  isRelationshipType,
+  addParticipant,
+  characterLocatedExactlyAt,
+  npcMoveRemovesFromScene,
+  participantsAfterPlayerArrival,
+  removeParticipant,
+} from "./story-changes";
 import { EngineError, type EngineSnapshot, type LedgerEvent, type ProposedChange, type TurnProposal, type TurnRecord, type TurnResult } from "./types";
 import { validateSnapshot } from "./validate";
 
@@ -15,6 +27,7 @@ function campaign(snapshot: EngineSnapshot, id: string) {
   found.factions ??= {};
   found.worldEvents ??= [];
   found.simTicks ??= [];
+  ensureCampaignPlayState(found);
   return found;
 }
 
@@ -49,7 +62,10 @@ export function validateChange(snapshot: EngineSnapshot, campaignId: string, cha
     return;
   }
   if (change.kind === "move") {
-    entity(snapshot, change.entityId);
+    const mover = entity(snapshot, change.entityId);
+    const moverType = snapshot.types.find((item) => item.id === mover.typeId);
+    if (moverType?.designation !== "character") throw new EngineError("Only a character can move.");
+    if (!canSpeakOrAct(current, change.entityId)) throw new EngineError("A dead character cannot move or act.");
     const place = entity(snapshot, change.locationId);
     const placeType = snapshot.types.find((item) => item.id === place.typeId);
     if (placeType?.designation !== "place") throw new EngineError("A move needs a real place.");
@@ -101,6 +117,95 @@ export function validateChange(snapshot: EngineSnapshot, campaignId: string, cha
     }
     return;
   }
+  if (change.kind === "create_character") {
+    if (!change.id.trim() || !change.slug.trim() || !change.name.trim()) throw new EngineError("A new character needs a stable id, slug, and name.");
+    if (snapshot.entities.some((item) => item.id === change.id || item.slug === change.slug)) {
+      throw new EngineError("That character id or slug is already used.");
+    }
+    const close = findCloseName(snapshot, change.name, "character");
+    if (close) throw new EngineError(`"${change.name}" is too close to existing character ${close.name}. Use that record.`);
+    const place = entity(snapshot, change.placeId);
+    if (snapshot.types.find((item) => item.id === place.typeId)?.designation !== "place") {
+      throw new EngineError("A new character needs a real place.");
+    }
+    if (change.raceId) {
+      const race = entity(snapshot, change.raceId);
+      if (race.typeId !== "type-race") throw new EngineError("A new character's race must be an existing race.");
+    }
+    if (change.cultureId) {
+      const culture = entity(snapshot, change.cultureId);
+      if (culture.typeId !== "type-culture") throw new EngineError("A new character's culture must be an existing culture.");
+    }
+    for (const bloodlineId of change.bloodlineIds ?? []) {
+      const bloodline = entity(snapshot, bloodlineId);
+      if (bloodline.typeId !== "type-bloodline") throw new EngineError("A new character's bloodline must be an existing bloodline.");
+    }
+    if (!change.description.trim() || !change.appearance.trim()) throw new EngineError("A new character needs a description and appearance.");
+    return;
+  }
+  if (change.kind === "create_place") {
+    if (!change.id.trim() || !change.slug.trim() || !change.name.trim()) throw new EngineError("A new place needs a stable id, slug, and name.");
+    if (snapshot.entities.some((item) => item.id === change.id || item.slug === change.slug)) {
+      throw new EngineError("That place id or slug is already used.");
+    }
+    const close = findCloseName(snapshot, change.name, "place");
+    if (close) throw new EngineError(`"${change.name}" is too close to existing place ${close.name}. Use that record.`);
+    const parent = entity(snapshot, change.parentId);
+    if (snapshot.types.find((item) => item.id === parent.typeId)?.designation !== "place") {
+      throw new EngineError("A new place needs an existing parent place.");
+    }
+    if (!change.description.trim()) throw new EngineError("A new place needs a description.");
+    return;
+  }
+  if (change.kind === "set_status") {
+    const target = entity(snapshot, change.entityId);
+    if (snapshot.types.find((item) => item.id === target.typeId)?.designation !== "character") {
+      throw new EngineError("Status belongs to a character.");
+    }
+    if (!isCharacterStatus(change.status)) throw new EngineError("Status must be alive, injured, dead, missing, or imprisoned.");
+    return;
+  }
+  if (change.kind === "set_relationship") {
+    const from = entity(snapshot, change.fromId);
+    const to = entity(snapshot, change.toId);
+    if (snapshot.types.find((item) => item.id === from.typeId)?.designation !== "character") {
+      throw new EngineError("A relationship needs a real character.");
+    }
+    if (snapshot.types.find((item) => item.id === to.typeId)?.designation !== "character") {
+      throw new EngineError("A relationship needs a real character.");
+    }
+    if (change.fromId === change.toId) throw new EngineError("A character cannot form a relationship with themselves.");
+    if (!isRelationshipType(change.type)) throw new EngineError("That relationship type is not allowed.");
+    if (!change.disposition.trim()) throw new EngineError("A relationship needs disposition text.");
+    return;
+  }
+  if (change.kind === "gain_item") {
+    const holder = entity(snapshot, change.characterId);
+    if (snapshot.types.find((item) => item.id === holder.typeId)?.designation !== "character") {
+      throw new EngineError("Only a character can gain an item.");
+    }
+    if (!canSpeakOrAct(current, change.characterId)) throw new EngineError("A dead character cannot gain an item.");
+    if (!change.itemId.trim() || !change.name.trim()) throw new EngineError("A gained item needs a stable id and name.");
+    const existing = snapshot.entities.find((item) => item.id === change.itemId);
+    if (existing && existing.typeId !== "type-item") throw new EngineError("That item id belongs to another kind of record.");
+    if (!existing) {
+      const close = findCloseName(snapshot, change.name, null, "type-item");
+      if (close && close.id !== change.itemId) throw new EngineError(`"${change.name}" is too close to existing item ${close.name}. Use that record.`);
+    }
+    return;
+  }
+  if (change.kind === "lose_item") {
+    const holder = entity(snapshot, change.characterId);
+    if (snapshot.types.find((item) => item.id === holder.typeId)?.designation !== "character") {
+      throw new EngineError("Only a character can lose an item.");
+    }
+    const held = current.heldItems?.[change.characterId] ?? [];
+    const inventory = current.inventory[change.characterId] ?? [];
+    if (!held.some((item) => item.itemId === change.itemId) && !inventory.includes(change.itemId)) {
+      throw new EngineError("That character does not hold that item.");
+    }
+    return;
+  }
   if (change.kind !== "set_knowledge") throw new EngineError("Unsupported change.");
   entity(snapshot, change.holderId);
   if (change.subjectId) entity(snapshot, change.subjectId);
@@ -129,11 +234,16 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
   if (change.kind === "move") {
     current.locations[change.entityId] = change.locationId;
     const scene = snapshot.scenes.find((item) => item.campaignId === campaignId);
-    if (scene && scene.participantIds.includes(change.entityId)) {
+    // Only the player character carries the scene. An NPC move changes who is present.
+    if (scene && current.playerCharacterId && change.entityId === current.playerCharacterId) {
       scene.locationId = change.locationId;
-      scene.participantIds = Object.entries(current.locations)
-        .filter(([, locationId]) => locationId === change.locationId)
-        .map(([entityId]) => entityId);
+      scene.participantIds = participantsAfterPlayerArrival(snapshot, campaignId);
+    } else if (scene) {
+      if (change.locationId === scene.locationId && characterLocatedExactlyAt(snapshot, campaignId, change.entityId, scene.locationId)) {
+        addParticipant(snapshot, campaignId, change.entityId);
+      } else if (npcMoveRemovesFromScene(snapshot, scene.locationId, change.locationId)) {
+        removeParticipant(snapshot, campaignId, change.entityId);
+      }
     }
     return;
   }
@@ -174,6 +284,124 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
   }
   if (change.kind === "record_sim_tick") {
     current.simTicks.push(structuredClone(change.tick));
+    return;
+  }
+  if (change.kind === "create_character") {
+    snapshot.entities.push({
+      id: change.id,
+      typeId: "type-character",
+      layer: "campaign",
+      campaignId,
+      sceneId: null,
+      slug: change.slug,
+      name: change.name.trim(),
+      fields: {
+        inventory: [],
+        bio: change.description.trim(),
+        appearance: change.appearance.trim(),
+        race: change.raceId || null,
+        culture: change.cultureId || null,
+        bloodlines: [...(change.bloodlineIds ?? [])],
+        gods: [],
+        home: change.placeId,
+        socialRank: change.role.trim(),
+        persona: change.persona.trim(),
+        voice: change.voice.trim(),
+        motives: change.motives.trim(),
+      },
+      lore: [change.description.trim(), change.appearance.trim()].filter(Boolean).join("\n\n"),
+    });
+    current.locations[change.id] = change.placeId;
+    current.inventory[change.id] = [];
+    current.relationships[change.id] = {};
+    current.resources[change.id] = { marks: 0 };
+    current.statuses![change.id] = "alive";
+    current.heldItems![change.id] = [];
+    current.createdIds!.push(change.id);
+    const scene = snapshot.scenes.find((item) => item.campaignId === campaignId);
+    if (scene && change.placeId === scene.locationId) {
+      addParticipant(snapshot, campaignId, change.id);
+    }
+    return;
+  }
+  if (change.kind === "create_place") {
+    snapshot.entities.push({
+      id: change.id,
+      typeId: "type-place",
+      layer: "campaign",
+      campaignId,
+      sceneId: null,
+      slug: change.slug,
+      name: change.name.trim(),
+      fields: {
+        explanation: change.description.trim(),
+        parent: change.parentId,
+        kind: change.placeKind.trim() || "other",
+        summary: change.description.trim(),
+      },
+      lore: change.description.trim(),
+    });
+    current.createdIds!.push(change.id);
+    return;
+  }
+  if (change.kind === "set_status") {
+    current.statuses![change.entityId] = change.status;
+    const playerId = current.playerCharacterId;
+    if (change.entityId === playerId) return;
+    if (change.status === "missing" || change.status === "dead" || change.status === "imprisoned") {
+      removeParticipant(snapshot, campaignId, change.entityId);
+      return;
+    }
+    const scene = snapshot.scenes.find((item) => item.campaignId === campaignId);
+    if (scene && current.locations[change.entityId] === scene.locationId) {
+      addParticipant(snapshot, campaignId, change.entityId);
+    }
+    return;
+  }
+  if (change.kind === "set_relationship") {
+    const bonds = current.bonds!;
+    const existingBond = bonds.find((item) => item.fromId === change.fromId && item.toId === change.toId);
+    if (existingBond) {
+      existingBond.type = change.type;
+      existingBond.disposition = change.disposition.trim();
+    } else {
+      bonds.push({
+        fromId: change.fromId,
+        toId: change.toId,
+        type: change.type,
+        disposition: change.disposition.trim(),
+      });
+    }
+    return;
+  }
+  if (change.kind === "gain_item") {
+    if (!snapshot.entities.some((item) => item.id === change.itemId)) {
+      snapshot.entities.push({
+        id: change.itemId,
+        typeId: "type-item",
+        layer: "campaign",
+        campaignId,
+        sceneId: null,
+        slug: change.slug,
+        name: change.name.trim(),
+        fields: { explanation: change.description.trim() || change.name.trim() },
+        lore: change.description.trim() || change.name.trim(),
+      });
+      current.createdIds!.push(change.itemId);
+    }
+    current.inventory[change.characterId] ??= [];
+    if (!current.inventory[change.characterId].includes(change.itemId)) {
+      current.inventory[change.characterId].push(change.itemId);
+    }
+    current.heldItems![change.characterId] ??= [];
+    if (!current.heldItems![change.characterId].some((item) => item.itemId === change.itemId)) {
+      current.heldItems![change.characterId].push({ itemId: change.itemId, name: change.name.trim() });
+    }
+    return;
+  }
+  if (change.kind === "lose_item") {
+    current.inventory[change.characterId] = (current.inventory[change.characterId] ?? []).filter((id) => id !== change.itemId);
+    current.heldItems![change.characterId] = (current.heldItems![change.characterId] ?? []).filter((item) => item.itemId !== change.itemId);
     return;
   }
   const existing = snapshot.knowledge.find(

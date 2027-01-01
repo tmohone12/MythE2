@@ -84,6 +84,32 @@ export interface SimTick {
   committedEventIds: string[];
 }
 
+export type CharacterStatus = "alive" | "injured" | "dead" | "missing" | "imprisoned";
+
+export type RelationshipType =
+  | "ally"
+  | "friend"
+  | "kin"
+  | "rival"
+  | "enemy"
+  | "lover"
+  | "servant"
+  | "patron"
+  | "acquaintance"
+  | "other";
+
+export interface CharacterBond {
+  fromId: string;
+  toId: string;
+  type: RelationshipType;
+  disposition: string;
+}
+
+export interface HeldItem {
+  itemId: string;
+  name: string;
+}
+
 export interface CampaignState {
   id: string;
   worldId: string;
@@ -100,6 +126,16 @@ export interface CampaignState {
   factions: Record<string, FactionRuntime>;
   worldEvents: WorldEventRecord[];
   simTicks: SimTick[];
+  /** Play status for a character. Missing keys mean alive. */
+  statuses?: Record<string, CharacterStatus>;
+  /** Lasting character-to-character bonds recorded during play. */
+  bonds?: CharacterBond[];
+  /** Campaign records the narrator created during this playthrough. */
+  createdIds?: string[];
+  /** Simple held-item list until full inventory exists. */
+  heldItems?: Record<string, HeldItem[]>;
+  /** The player character for this playthrough. Scene location follows this character only. */
+  playerCharacterId?: string;
 }
 
 export interface SceneState {
@@ -162,6 +198,57 @@ export type ProposedChange =
   | {
       kind: "record_sim_tick";
       tick: SimTick;
+    }
+  | {
+      kind: "create_character";
+      id: string;
+      slug: string;
+      name: string;
+      description: string;
+      appearance: string;
+      role: string;
+      placeId: string;
+      persona: string;
+      voice: string;
+      motives: string;
+      raceId: string;
+      cultureId: string;
+      bloodlineIds: string[];
+    }
+  | {
+      kind: "create_place";
+      id: string;
+      slug: string;
+      name: string;
+      parentId: string;
+      description: string;
+      placeKind: string;
+    }
+  | {
+      kind: "set_status";
+      entityId: string;
+      status: CharacterStatus;
+    }
+  | {
+      kind: "set_relationship";
+      fromId: string;
+      toId: string;
+      type: RelationshipType;
+      disposition: string;
+    }
+  | {
+      kind: "gain_item";
+      characterId: string;
+      itemId: string;
+      slug: string;
+      name: string;
+      description: string;
+    }
+  | {
+      kind: "lose_item";
+      characterId: string;
+      itemId: string;
+      name: string;
     };
 
 export const CLOCK_CHANGE_KINDS = ["set_faction_state", "world_event", "record_sim_tick", "set_knowledge"] as const;

@@ -25,5 +25,9 @@ export async function getClientStore() {
     loadStorySettings: () => call<{story: import("@/authoring/types").StoryManifest}>({op:"loadStorySettings"}).then(r=>r.story),
     saveStorySettings: (story: { premise: string; tone: string; genre: string; pov: string; tense: string; contentStyle: string }) =>
       call<{story: import("@/authoring/types").StoryManifest}>({op:"saveStorySettings", ...story}).then(r=>r.story),
+    listPlayRecords: () => call<{records: import("./types").PlayRecordView[]}>({op:"listPlayRecords"}).then(r=>r.records),
+    savePlayRecord: (storyId: string, recordId: string, edit: { name?: string; values?: Record<string, string | number | string[] | null> }) =>
+      call({op:"savePlayRecord", storyId, recordId, ...edit}),
+    deletePlayRecord: (storyId: string, recordId: string) => call({op:"deletePlayRecord", storyId, recordId}),
   };
 }

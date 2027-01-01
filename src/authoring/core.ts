@@ -92,7 +92,7 @@ async function assertCampaignsSurvive(tx: VaultTx, next: World): Promise<void> {
     const current = await loadCampaign(tx, story.id);
     if (!current) throw new SceneConflictError();
     try {
-      restoreScene(next, story.id, story.character_id, story.place_id, current.scene.story.journal ?? [], current.initial);
+      restoreScene(next, story.id, story.character_id, story.place_id, current.scene.story.journal ?? [], current.initial, current.overlay);
     } catch {
       throw new AuthoringError("This edit would break an existing campaign.", [
         {

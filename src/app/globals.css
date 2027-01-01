@@ -877,6 +877,78 @@ button.button.primary {
   margin: 0.4rem 0;
 }
 
+.change-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.change-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #161618;
+  color: var(--gold-soft);
+  font-size: 0.82rem;
+  line-height: 1.3;
+}
+
+.story-log {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: auto;
+  padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+
+.story-log .text-button,
+.record-actions a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 4px;
+}
+
+.record-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.story-log-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.story-log-head h2 {
+  font-size: 1.2rem;
+}
+
+.story-log-turn {
+  margin-bottom: 18px;
+}
+
+.menu-panel button.menu-link {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
 @media (max-width: 720px) {
   .topbar {
     grid-template-columns: 44px 1fr;
@@ -915,8 +987,15 @@ button.button.primary {
   }
 
   .play-tools .text-button {
-    padding: 8px 4px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 6px;
     font-size: 0.82rem;
+  }
+
+  .play-top .icon-button {
+    width: 44px;
+    height: 44px;
   }
 
   .play-place {

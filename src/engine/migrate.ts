@@ -81,6 +81,10 @@ function sampleCampaign(world: World): CampaignState {
     factions: factionRuntimeFromWorld(world),
     worldEvents: [],
     simTicks: [],
+    statuses: {},
+    bonds: [],
+    createdIds: [],
+    heldItems: {},
   };
 }
 
@@ -140,6 +144,7 @@ function sampleKnowledge(campaignId: string, entityIds: Set<string>): KnowledgeR
 
 export function createSampleEngine(): EngineSnapshot {
   const snapshot = engineFromWorld(createSampleWorld());
+  snapshot.campaigns[0].playerCharacterId = "char-aurion";
   validateSnapshot(snapshot);
   return snapshot;
 }

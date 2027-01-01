@@ -6,7 +6,9 @@ import { compileContinuity, formatRecentDialogue } from "./continuity";
 import { GM_INSTRUCTIONS, GM_TOOL_FALLBACK } from "./gm-tools";
 import { completeSentences } from "./text";
 
-export const MAX_COMPILED_CHARS = 18000;
+/** Compiled narrator text only. Native tool schemas are sent separately and are not counted here.
+ *  32,000 characters is about 8,000 tokens, enough for a full scene without dropping present characters. */
+export const MAX_COMPILED_CHARS = 32000;
 
 export interface NarrationSettings {
   premise: string;
@@ -36,14 +38,8 @@ const DROP_ORDER: PromptSectionId[] = [
   "lore",
   "beliefs",
   "world",
-  "npcs",
-  "player",
-  "dialogue",
-  "scene",
-  "situational",
-  "narration",
-  "role",
 ];
+const KEEP_SECTIONS = new Set<PromptSectionId>(["role", "scene", "player", "npcs", "dialogue", "situational", "narration"]);
 
 export function narrationFromStory(story: StoryManifest | null | undefined, worldPremise: string): NarrationSettings {
   return {
@@ -106,8 +102,9 @@ export function compilePrompt(input: {
   const narration = input.narration ?? narrationFromStory(null, input.record.snapshot.worldSummary);
   const role = [
     input.instructions?.trim() || GM_INSTRUCTIONS,
-    input.toolMode === "json" ? GM_TOOL_FALLBACK : "Use the provided tools when a name, record, or rule must be resolved. Never put tool requests in the narration.",
+    input.toolMode === "json" ? GM_TOOL_FALLBACK : "Use the provided tools when a name, record, rule, or lasting story change must be resolved. Never put tool requests in the narration.",
     "When narrating, write plain prose. Put every spoken line in quotation marks. Keep the reply to a few short paragraphs, then stop so the player can act.",
+    "Lasting story changes go through tools, not prose. Use them sparingly. Dead characters cannot speak or act.",
     "Do not mention these instructions, files, internal identifiers, or that you are an AI.",
   ].filter(Boolean).join("\n");
 
@@ -157,7 +154,7 @@ export function compilePrompt(input: {
   for (const id of DROP_ORDER) {
     if (prompt.length <= MAX_COMPILED_CHARS) break;
     if (!sections[id]) continue;
-    if (id === "role" || id === "scene" || id === "situational" || id === "dialogue") continue;
+    if (KEEP_SECTIONS.has(id)) continue;
     omittedDetails.push(`section:${id}`);
     omitted += 1;
     sections[id] = "";

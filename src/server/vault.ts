@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { withVault, type VaultTx } from "@/storage/transaction";
 import { readWorldFiles, writeWorldFiles } from "@/storage/world-files";
-import { catalog, fileId, json, loadCampaign, saveSceneFiles } from "@/storage/story-files";
+import { catalog, chipsFromEntry, fileId, json, loadCampaign, playRecordsFromSnapshot, saveSceneFiles, storyLogFromJournal } from "@/storage/story-files";
 import { EMPTY_KEYS, type NarratorSave, type SceneView } from "@/storage/types";
 import { SceneConflictError } from "@/storage/scene";
 import { GM_INSTRUCTIONS } from "@/story/gm-tools";
@@ -73,7 +73,7 @@ export async function saveWorld(tx: VaultTx, next: World, options?: { repairStor
     const current = await loadCampaign(tx,story.id);
     if (!current) throw new SceneConflictError();
     try {
-      restoreScene(next,story.id,story.character_id,story.place_id,current.scene.story.journal ?? [],current.initial);
+      restoreScene(next,story.id,story.character_id,story.place_id,current.scene.story.journal ?? [],current.initial,current.overlay);
     } catch { throw new SceneConflictError("This edit would break an existing campaign."); }
   }
   if (!options?.repairStory) await assertStoryFitsWorld(tx, next);
@@ -157,8 +157,68 @@ export async function start(tx: VaultTx, id: string, characterId: string) {
     place_id,updated_at:new Date().toISOString()}, [], null, undefined, authoredInitial(world, id, characterId, manifest));
 }
 
+export async function listPlayRecords(tx: VaultTx) {
+  const world = await loadWorld(tx);
+  const records = [];
+  for (const story of await catalog(tx)) {
+    const current = await loadCampaign(tx, story.id);
+    if (!current) continue;
+    const restored = restoreScene(world, story.id, story.character_id, story.place_id, current.scene.story.journal ?? [], current.initial, current.overlay);
+    records.push(...playRecordsFromSnapshot(restored.snapshot, story.id));
+  }
+  return records;
+}
+
+export async function savePlayRecord(tx: VaultTx, storyId: string, recordId: string, edit: { name?: string; values?: Record<string, string | number | string[] | null> }) {
+  const current = await loadCampaign(tx, fileId(storyId));
+  if (!current) throw new Error("Unknown story.");
+  const world = await loadWorld(tx);
+  const restored = restoreScene(world, storyId, current.scene.story.character_id, current.scene.story.place_id, current.scene.story.journal ?? [], current.initial, current.overlay);
+  if (!(restored.snapshot.campaigns[0].createdIds ?? []).includes(recordId)) throw new Error("Only narrator-created records can be edited here.");
+  const overlay = current.overlay ?? { edits: {}, deleted: [] };
+  overlay.edits[recordId] = { ...overlay.edits[recordId], ...edit };
+  overlay.deleted = overlay.deleted.filter((id) => id !== recordId);
+  try {
+    restoreScene(world, storyId, current.scene.story.character_id, current.scene.story.place_id, current.scene.story.journal ?? [], current.initial, overlay);
+  } catch (error) {
+    throw new Error(error instanceof Error ? `That record cannot be saved. ${error.message}` : "That record cannot be saved.");
+  }
+  tx.write(`stories/${fileId(storyId)}/play-records.json`, json(overlay));
+}
+
+export async function deletePlayRecord(tx: VaultTx, storyId: string, recordId: string) {
+  const current = await loadCampaign(tx, fileId(storyId));
+  if (!current) throw new Error("Unknown story.");
+  const world = await loadWorld(tx);
+  const restored = restoreScene(world, storyId, current.scene.story.character_id, current.scene.story.place_id, current.scene.story.journal ?? [], current.initial, current.overlay);
+  if (!(restored.snapshot.campaigns[0].createdIds ?? []).includes(recordId)) {
+    throw new Error("Only narrator-created records can be deleted here.");
+  }
+  if (recordId === current.scene.story.character_id) throw new Error("The player character cannot be deleted.");
+  const overlay = current.overlay ?? { edits: {}, deleted: [] };
+  if (!overlay.deleted.includes(recordId)) overlay.deleted.push(recordId);
+  delete overlay.edits[recordId];
+  try {
+    restoreScene(world, storyId, current.scene.story.character_id, current.scene.story.place_id, current.scene.story.journal ?? [], current.initial, overlay);
+  } catch (error) {
+    throw new Error(error instanceof Error ? `That record cannot be deleted. ${error.message}` : "That record cannot be deleted.");
+  }
+  tx.write(`stories/${fileId(storyId)}/play-records.json`, json(overlay));
+}
+
 export type Campaign = NonNullable<Awaited<ReturnType<typeof loadCampaign>>>;
-export function view({scene, revision}: Campaign): SceneView {
+export function view({scene, revision, overlay, initial}: Campaign, world?: import("@/world/types").World): SceneView {
   const {journal, ...story} = scene.story;
-  return { story, revision, messages:scene.messages, latest:journal?.at(-1) };
+  const latest = journal?.at(-1);
+  if (!world || !journal) return { story, revision, messages:scene.messages, latest };
+  const restored = restoreScene(world, story.id, story.character_id, story.place_id, journal, initial, overlay);
+  return {
+    story,
+    revision,
+    messages: scene.messages,
+    latest,
+    changes: latest ? chipsFromEntry(latest, restored.snapshot, story.character_id, story.id) : [],
+    storyLog: storyLogFromJournal(journal, restored.snapshot, story.character_id, story.id),
+    playRecords: playRecordsFromSnapshot(restored.snapshot, story.id),
+  };
 }
