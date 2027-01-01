@@ -18,7 +18,9 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3300
 ENV HOSTNAME=0.0.0.0
-RUN useradd --system --uid 1001 --create-home nextjs
+RUN useradd --system --uid 1001 --create-home nextjs \
+    && install -d -m 700 -o nextjs /var/lib/mythe2 \
+    && command -v flock
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nextjs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nextjs /app/.next/static ./.next/static

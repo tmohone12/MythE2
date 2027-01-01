@@ -15,6 +15,7 @@ export const BUILTIN_TYPES: FileType[] = [
     builtIn: true,
     designation: "character",
     fields: [
+      { key: "inventory", label: "Inventory", kind: "referenceList", targetTypeId: TYPE_ITEM },
       { key: "bio", label: "Bio", kind: "longtext", role: "bio", required: true },
       {
         key: "appearance",

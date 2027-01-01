@@ -1,4 +1,4 @@
-# MythEngine
+# MythE2
 
 MythEngine is a tabletop RPG world builder and story player. A world is a set of typed files: characters, races, cultures, gods, places, items, and any custom type you define.
 
@@ -13,7 +13,12 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). The sample world loads on its own. With no narrator key, a built-in stand-in tells the story.
 
-Saved stories and builder edits stay in the browser unless `DATABASE_URL` is set. When it is set, the server stores the world, campaigns, stories, and event ledger in PostgreSQL and runs migrations on startup. The sample world ships with the app. Architecture rules live in `docs/ENGINEERING_GUIDELINE.md`. VPS deploy instructions are in `deploy/vps/README.md`.
+Run on local Linux storage with `flock` available. The server owns `.mythe2/` in its working directory; set `MYTHE2_DATA_DIR` to an absolute private path for deployment. No previous data is imported. See `deploy/vps/README.md`.
+
+- `world/world.json` holds typed records and stable references; prose lives in Markdown. `world/changes.jsonl` records builder changes.
+- `gm/instructions.md` is read each turn. `private/narrator.json` may contain plaintext secrets. Never publish the vault.
+- `stories/<id>/initial.json` pins starting state. `turns.jsonl` holds commands and events, `state.json` the current projection, and `chapters/<reply-id>.md` the narration. Retry and Undo preserve earlier records.
+- Stop the server before external edits and backups. Copy the entire directory including hidden files. Do not manually edit generated state or logs.
 
 ## Narrator keys
 
@@ -37,4 +42,8 @@ npm run lint
 - A sample world with Aurion of House Vael
 - A layered entity schema and an event ledger for accepted state changes
 
-GM tools, the context compiler, memory, and Inspect Turn are later steps in the engineering guideline.
+## Play the first scene
+
+Start as Aurion. In **Do**, try `pay 2 marks to Lysara Vael`, `go to The Glass Harbor`, then `wait 1 day`. Payment requires a unique, co-located character and sufficient marks. Travel uses full place names; waiting accepts 1–30 days. Say and Story never trigger mechanics. Retry replaces narration without repeating events. Undo removes the last turn and its effects.
+
+Open **Inspect turn** below the latest reply for balance, day, model, tools, sources and event IDs. A turn is shown only after a complete response and successful file commit. See `docs/GAP_LIST.md` for limitations.

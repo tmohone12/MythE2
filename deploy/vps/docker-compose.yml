@@ -1,33 +1,17 @@
-name: mythengine
+name: mythe2
 
 services:
-  db:
-    image: postgres:16
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: mythengine
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: mythengine
-    volumes:
-      - mythengine-pg:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mythengine -d mythengine"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-
   app:
     build:
       context: ../..
       dockerfile: deploy/vps/Dockerfile
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
+    volumes:
+      - library:/var/lib/mythe2
     ports:
       - "127.0.0.1:3300:3300"
     environment:
-      DATABASE_URL: ${DATABASE_URL}
+      MYTHE2_DATA_DIR: /var/lib/mythe2
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       XAI_API_KEY: ${XAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -37,4 +21,4 @@ services:
       HOSTNAME: "0.0.0.0"
 
 volumes:
-  mythengine-pg:
+  library:

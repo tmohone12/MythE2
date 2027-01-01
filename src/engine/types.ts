@@ -36,6 +36,8 @@ export interface CampaignState {
   resources: Record<string, Record<string, number>>;
   /** Current location for a character in this campaign. */
   locations: Record<string, string>;
+  inventory: Record<string, string[]>;
+  relationships: Record<string, Record<string, string | string[]>>;
 }
 
 export interface SceneState {

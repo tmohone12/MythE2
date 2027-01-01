@@ -113,11 +113,20 @@ export function formatNarratorContext(context: NarratorContext): string {
   return lines.join("\n");
 }
 
-export function findMentionedPlace(world: World, text: string): WorldFile | null {
-  const haystack = text.toLowerCase();
-  const places = world.files
-    .filter((file) => world.types.find((type) => type.id === file.typeId)?.designation === "place")
-    .slice()
-    .sort((a, b) => b.name.length - a.name.length);
-  return places.find((place) => haystack.includes(place.name.toLowerCase())) ?? null;
+export function resolveTravelDestination(world: World, text: string): WorldFile | null {
+  const match = text.trim().match(/^(?:travel\s+to|go\s+to)\s+(.+?)[.!?]*$/i);
+  if (!match) return null;
+  const destination = normalizePlaceName(match[1]);
+  if (!destination) return null;
+  const placeTypeIds = new Set(
+    world.types.filter((type) => type.designation === "place").map((type) => type.id),
+  );
+  const matches = world.files.filter(
+    (file) => placeTypeIds.has(file.typeId) && normalizePlaceName(file.name) === destination,
+  );
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function normalizePlaceName(value: string): string {
+  return value.trim().replace(/\s+/g, " ").toLowerCase();
 }

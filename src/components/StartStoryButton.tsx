@@ -10,7 +10,7 @@ import { charactersIn } from "@/world/resolve";
 
 export function StartStoryButton({ characterSlug, label }: { characterSlug: string; label: string }) {
   const router = useRouter();
-  const { world, refreshStories } = useAppData();
+  const { world, refreshStories, ready } = useAppData();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -25,18 +25,10 @@ export function StartStoryButton({ characterSlug, label }: { characterSlug: stri
         return;
       }
       const store = await getClientStore();
-      const story = {
-        id: newId("story"),
-        character_id: character.id,
-        character_slug: character.slug,
-        character_name: character.name,
-        place_id: typeof character.values.home === "string" ? character.values.home : null,
-        updated_at: new Date().toISOString(),
-      };
-      await store.saveStory(story);
-      await store.saveMessages(story.id, []);
+      const id = newId("story");
+      await store.start(id,character.id);
       await refreshStories();
-      router.push(`/play/${story.id}`);
+      router.push(`/play/${id}`);
     } catch {
       setError("The story could not start. Try again.");
     } finally {
@@ -46,7 +38,7 @@ export function StartStoryButton({ characterSlug, label }: { characterSlug: stri
 
   return (
     <div>
-      <button className="button primary" type="button" onClick={() => void start()} disabled={busy}>
+      <button className="button primary" type="button" onClick={() => void start()} disabled={!ready || busy}>
         {busy ? "Starting…" : label}
       </button>
       {error ? <p className="error">{error}</p> : null}

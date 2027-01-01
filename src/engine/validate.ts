@@ -48,6 +48,22 @@ export function validateSnapshot(snapshot: EngineSnapshot): void {
 
   for (const campaign of snapshot.campaigns) {
     if (!campaign.id.trim()) throw new EngineError("Every campaign needs a stable id.");
+    if (!Number.isSafeInteger(campaign.calendarDay) || campaign.calendarDay < 1) throw new EngineError("Invalid campaign day.");
+    for (const [owner, items] of Object.entries(campaign.inventory)) {
+      if (!entityById(snapshot, owner) || !Array.isArray(items) || items.some(id => entityById(snapshot,id)?.typeId !== "type-item")) {
+        throw new EngineError("Inventory contains a missing owner or item.");
+      }
+    }
+    for (const [owner, links] of Object.entries(campaign.relationships)) {
+      const character = entityById(snapshot,owner);
+      const type = snapshot.types.find(item => item.id === character?.typeId);
+      if (type?.designation !== "character") throw new EngineError("Missing relationship owner.");
+      for (const [key, value] of Object.entries(links)) {
+        const field = type.fields.find(item => item.key === key);
+        if (!field || field.kind !== (Array.isArray(value) ? "referenceList" : "reference")) throw new EngineError("Invalid relationship.");
+        for (const target of Array.isArray(value) ? value : [value]) assertTarget(snapshot,field,target,owner);
+      }
+    }
     for (const [entityId, locationId] of Object.entries(campaign.locations)) {
       if (!entityById(snapshot, entityId)) {
         throw new EngineError("A campaign location points at a missing character.");

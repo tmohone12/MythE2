@@ -9,3 +9,4 @@ coverage
 .env.*
 !.env.example
 deploy/vps/.env
+.mythe2

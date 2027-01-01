@@ -5,29 +5,31 @@ import { use, useEffect, useState } from "react";
 import { PlayScreen } from "@/components/PlayScreen";
 import { useAppData } from "@/components/AppData";
 import { getClientStore } from "@/storage/client";
-import type { StoryMessage, StoryRecord } from "@/storage/types";
+import type { SceneView } from "@/storage/types";
 
 export default function PlayStoryPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { ready } = useAppData();
-  const [story, setStory] = useState<StoryRecord | null>(null);
-  const [messages, setMessages] = useState<StoryMessage[] | null>(null);
+  const [scene, setScene] = useState<SceneView | null>(null);
+  const [failed,setFailed] = useState(false);
   const [missing, setMissing] = useState(false);
 
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
+    setScene(null);
+    setMissing(false);
+    setFailed(false);
     void (async () => {
       const store = await getClientStore();
-      const saved = await store.getStory(id);
+      const saved = await store.scene(id);
       if (cancelled) return;
       if (!saved) {
         setMissing(true);
         return;
       }
-      setStory(saved);
-      setMessages(await store.listMessages(id));
-    })();
+      setScene(saved);
+    })().catch(() => { if (!cancelled) setFailed(true); });
     return () => {
       cancelled = true;
     };
@@ -46,7 +48,8 @@ export default function PlayStoryPage({ params }: { params: Promise<{ id: string
     );
   }
 
-  if (!story || !messages) {
+  if (failed) return <main className="page">Unable to read the story files. Check the vault before continuing.</main>;
+  if (!scene) {
     return (
       <main className="page">
         <p className="note">Opening the story…</p>
@@ -54,5 +57,5 @@ export default function PlayStoryPage({ params }: { params: Promise<{ id: string
     );
   }
 
-  return <PlayScreen story={story} initialMessages={messages} />;
+  return <PlayScreen key={id} initial={scene} />;
 }
