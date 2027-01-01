@@ -33,7 +33,11 @@ function check(current: Campaign | null, cmd: ReturnType<typeof intent>) {
   return false;
 }
 
-export async function playTurn(raw: Record<string,unknown>, generate?: Parameters<typeof runScene>[1]) {
+export async function playTurn(
+  raw: Record<string,unknown>,
+  generate?: Parameters<typeof runScene>[1],
+  onText?: Parameters<typeof runScene>[2],
+) {
   const cmd = intent(raw);
   // Never hold the filesystem lock while waiting for a provider.
   const read = await vault(async tx => {
@@ -65,7 +69,7 @@ export async function playTurn(raw: Record<string,unknown>, generate?: Parameter
     const archive = buildArchive(story.id, story.character_id, journal, next);
     const result = await runScene({kind:cmd.kind, storyId:story.id, replyId, journal, world, instructions, initial:current.initial,
       archive, history:archive.current, placeId:story.place_id, characterId:story.character_id, characterSlug:story.character_slug,
-      playerText:cmd.text, mode:cmd.mode, provider:narrator.provider, keys:narrator.keys}, generate);
+      playerText:cmd.text, mode:cmd.mode, provider:narrator.provider, keys:narrator.keys}, generate, onText);
     updated.journal = [...(cmd.kind === "retry" ? journal.slice(0,-1) : journal), result.entry];
     updated.place_id = result.locationId;
     next.push({id:replyId,role:"narrator",content:result.content,action_mode:null});

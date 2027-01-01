@@ -1,7 +1,7 @@
 import { GM_INSTRUCTIONS, sceneTools } from "./gm-tools";
 import { compileContinuity } from "./continuity";
 import { searchArchive } from "./archive-search";
-import { askGM } from "./tool-round";
+import { askGM, type Generate } from "./tool-round";
 import type { ProposedChange } from "@/engine/types";
 import { createGM } from "@/engine/gm";
 import { compileScene } from "./compiler";
@@ -10,19 +10,19 @@ import { newId } from "@/world/ids";
 import { formatPlayerAction, isActionMode, type ActionMode } from "./actions";
 import { buildNarratorContext } from "./context";
 import {
-  keyFor,
+  chosenProvider,
+  envBaseUrl,
+  envModel,
+  liveTarget,
   mergeKeys,
-  MODELS,
-  NARRATOR_PROVIDERS,
-  NARRATOR_SYSTEM,
   NarratorError,
+  NARRATOR_SYSTEM,
   resolveProvider,
   streamProviderReply,
   type ChatTurn,
   type NarratorKeys,
-  type NarratorProviderId,
 } from "./providers";
-import { writeStandInReply } from "./standin";
+import { streamStandInReply, writeStandInReply } from "./standin";
 import type { StoryMessage } from "@/storage/types";
 import { getFile, getFileBySlug } from "@/world/lookup";
 import type { World } from "@/world/types";
@@ -60,14 +60,15 @@ export function cleanActionMode(value: unknown): ActionMode {
   return value;
 }
 
-function asProvider(value: string | undefined): NarratorProviderId {
-  return NARRATOR_PROVIDERS.includes(value as NarratorProviderId) ? (value as NarratorProviderId) : "auto";
+function requestedCompatible(provider: string | undefined): boolean {
+  return chosenProvider(provider) === "compatible";
 }
 
 function storedKeys(keys: Partial<NarratorKeys> | undefined): NarratorKeys {
   return {
     openai: keys?.openai?.trim() ?? "",
     xai: keys?.xai?.trim() ?? "",
+    compatible: keys?.compatible?.trim() ?? "",
     anthropic: keys?.anthropic?.trim() ?? "",
     google: keys?.google?.trim() ?? "",
   };
@@ -82,7 +83,11 @@ interface SceneInput extends NarratorTurnInput {
   journal: JournalEntry[];
 }
 
-export async function runScene(input: SceneInput, generate?: (chat: ChatTurn[]) => Promise<string>) {
+export async function runScene(
+  input: SceneInput,
+  generate?: Generate,
+  onText?: (chunk: string) => void,
+) {
   const started = Date.now();
   const { world, storyId, replyId, journal, kind } = input;
   const character = getFile(world, input.characterId) ?? getFileBySlug(world, input.characterSlug);
@@ -124,14 +129,26 @@ export async function runScene(input: SceneInput, generate?: (chat: ChatTurn[]) 
   const day = campaign.calendarDay;
   const context = buildNarratorContext(world, character, locationId);
   const keys = mergeKeys(storedKeys(input.keys));
-  const active = resolveProvider(asProvider(input.provider), keys);
+  if (!envBaseUrl() || !envModel()) keys.compatible = requestedCompatible(input.provider) ? keys.compatible : "";
+  const requested = chosenProvider(input.provider);
+  const active = resolveProvider(requested, keys);
+  if (requested === "compatible" && active === "standin") {
+    throw new NarratorError("Set NARRATOR_BASE_URL, NARRATOR_API_KEY, and NARRATOR_MODEL for the OpenAI-compatible narrator.");
+  }
   const player = action ? formatPlayerAction(mode, action) : retry ? history.at(-1)?.content ?? null : null;
   let content = "";
   let calls = 0;
+  let model = "standin";
   const outcomes = entry.events.map(event => event.payload);
   if (active === "standin" && !generate) {
     content = writeStandInReply(context, player, { retry, continued: kind === "continue" });
     if (outcomes.length) content += `\n\nDay ${day} · ${context.place?.name} · ${marks} marks`;
+    if (onText) {
+      for await (const chunk of streamStandInReply(context, player, { retry, continued: kind === "continue" })) {
+        onText(chunk);
+      }
+      if (outcomes.length) onText(`\n\nDay ${day} · ${context.place?.name} · ${marks} marks`);
+    }
   } else {
     const situational = [
       mode === "say" && action ? "Spoken words only; respond through NPCs without performing a command." : "",
@@ -157,15 +174,18 @@ export async function runScene(input: SceneInput, generate?: (chat: ChatTurn[]) 
     }
     const view = createGM(record, campaignId, actor);
     const dispatch = sceneTools(gm, view, changes, outcomes);
-    const reply = await askGM(messages, generate ?? (async chat => {
-      if (active === "standin") throw new NarratorError();
+    const target = active === "standin" ? null : liveTarget(active, keys);
+    model = generate ? "injected" : target?.model ?? "standin";
+    const reply = await askGM(messages, generate ?? (async (chat, onDelta) => {
+      if (!target) throw new NarratorError();
       let text = "";
-      for await (const chunk of streamProviderReply(active, keyFor(active, keys), chat)) {
+      for await (const chunk of streamProviderReply(target.provider, target.key, chat, target)) {
         text += chunk;
+        onDelta?.(chunk);
         if (text.length > 8000) throw new NarratorError("Narration too long to save.");
       }
       return text;
-    }), dispatch.invoke);
+    }), dispatch.invoke, onText);
     tools.push(...dispatch.calls);
     for (const id of dispatch.sources) sources.add(id);
     omitted += dispatch.omitted;
@@ -173,7 +193,7 @@ export async function runScene(input: SceneInput, generate?: (chat: ChatTurn[]) 
     calls = reply.calls;
   }
   if (!content.trim()) throw new NarratorError();
-  entry.receipt = { version: "scene-3", model: generate ? "injected" : active === "standin" ? active : MODELS[active], calls,
+  entry.receipt = { version: "scene-3", model: generate ? "injected" : model, calls,
     elapsedMs: Date.now() - started, sources: [...sources], omitted, historyIds: history.map(item => item.id),
     tools, proposed: previous ? outcomes as unknown as ProposedChange[] : changes, day, marks };
   return { content: content.trim(), entry, locationId };

@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useAppData } from "@/components/AppData";
-import type { SceneView } from "@/storage/types";
-import { parseComposerCommand, type ActionMode } from "@/story/actions";
+import type { SceneView, StoryMessage } from "@/storage/types";
+import { formatPlayerAction, parseComposerCommand, type ActionMode } from "@/story/actions";
 import { newId } from "@/world/ids";
 import { StoryText } from "./StoryText";
 
@@ -13,6 +13,42 @@ const PLACEHOLDERS: Record<ActionMode, string> = {
   say: "What do you say?",
   story: "What happens next?",
 };
+
+interface StreamEvent {
+  event?: string;
+  text?: string;
+  scene?: SceneView;
+  error?: string;
+}
+
+async function readTurnStream(
+  response: Response,
+  onDelta: (text: string) => void,
+): Promise<SceneView> {
+  if (!response.body) throw new Error("The narrator could not answer. Try again in a moment.");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let scene: SceneView | null = null;
+  const take = (line: string) => {
+    if (!line.trim()) return;
+    const payload = JSON.parse(line) as StreamEvent;
+    if (payload.event === "delta" && payload.text) onDelta(payload.text);
+    if (payload.event === "done" && payload.scene) scene = payload.scene;
+    if (payload.event === "error") throw new Error(payload.error || "Could not save turn.");
+  };
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) take(line);
+  }
+  if (buffer.trim()) take(buffer);
+  if (!scene) throw new Error("Turn not confirmed. Reload before continuing.");
+  return scene;
+}
 
 export function PlayScreen({ initial }: { initial: SceneView }) {
   const { world, refreshStories } = useAppData();
@@ -27,6 +63,9 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [live, setLive] = useState("");
+  const [pendingPlayer, setPendingPlayer] = useState<StoryMessage | null>(null);
+  const [replacing, setReplacing] = useState(false);
   const started = useRef(false);
   const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -34,7 +73,7 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, busy, composing]);
+  }, [messages, live, pendingPlayer, busy, composing]);
 
   useEffect(() => {
     if (started.current || initial.messages.length > 0) return;
@@ -53,18 +92,46 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
     pending.current = true;
     setBusy(true);
     setError("");
+    setLive("");
+    setReplacing(kind === "retry");
+    if (kind === "turn" && body) {
+      setPendingPlayer({
+        id: "pending-player",
+        role: "player",
+        content: formatPlayerAction(body.mode, body.text),
+        action_mode: body.mode,
+      });
+    } else {
+      setPendingPlayer(null);
+    }
     try {
       const response = await fetch("/api/narrate", {
-        method:"POST", headers:{"content-type":"application/json"},
+        method:"POST",
+        headers:{"content-type":"application/json", accept:"application/x-ndjson"},
         body: JSON.stringify({kind, storyId:story.id, revision:current.revision, requestId:newId("request"), ...body}),
       });
-      const result = await response.json();
-      if (!response.ok) { setError(result.error || "Could not save turn."); return false; }
-      setCurrent(result);
+      if (!response.ok) {
+        const result = await response.json().catch(() => null) as { error?: string } | null;
+        setError(result?.error || "Could not save turn.");
+        setPendingPlayer(null);
+        setReplacing(false);
+        setLive("");
+        return false;
+      }
+      const scene = await readTurnStream(response, (chunk) => {
+        setLive((currentLive) => currentLive + chunk);
+      });
+      setCurrent(scene);
+      setPendingPlayer(null);
+      setReplacing(false);
+      setLive("");
       void refreshStories().catch(() => setError("Saved. Reload to update the library."));
       return true;
-    } catch {
-      setError("Turn not confirmed. Reload before continuing.");
+    } catch (caught) {
+      setPendingPlayer(null);
+      setReplacing(false);
+      setLive("");
+      setError(caught instanceof Error ? caught.message : "Turn not confirmed. Reload before continuing.");
       return false;
     } finally {
       pending.current = false;
@@ -113,6 +180,8 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
 
   const canUndo = messages.length > 1 && !busy;
   const canRetry = messages.at(-1)?.role === "narrator" && !busy;
+  const visible = replacing && messages.at(-1)?.role === "narrator" ? messages.slice(0, -1) : messages;
+  const shown = pendingPlayer ? [...visible, pendingPlayer] : visible;
 
   return (
     <div className="play-shell">
@@ -154,7 +223,7 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
 
       <main className="play-page">
         <div className="play-log">
-          {messages.map((message) =>
+          {shown.map((message) =>
             message.role === "player" ? (
               <p
                 key={message.id}
@@ -169,8 +238,9 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
               <StoryText key={message.id} text={message.content} />
             ),
           )}
-          {busy ? <p className="note">The story is writing…</p> : null}
-          {receipt && latest ? (
+          {live ? <StoryText text={live} /> : null}
+          {busy && !live ? <p className="note">The story is writing…</p> : null}
+          {receipt && latest && !busy ? (
             <details className="turn-receipt">
               <summary>Day {receipt.day} · {world.files.find(file => file.id === placeId)?.name} · {receipt.marks} marks · Inspect turn</summary>
               <p>{receipt.model} · {receipt.version} · {receipt.calls} model calls · {receipt.elapsedMs} ms</p>

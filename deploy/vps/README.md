@@ -1,5 +1,37 @@
 # MythE2 single-host deployment
 
-Run `docker compose up -d --build` here. The app listens on `127.0.0.1:3300` and stores files in the `library` volume mounted at `/var/lib/mythe2` (UID 1001). Optional narrator keys go in `.env`. Keep this single-user app private. Use local Linux storage with file locking, not a shared network drive.
+Run `docker compose up -d --build` here. The app listens on `127.0.0.1:3300` and stores files in the `library` volume mounted at `/var/lib/mythe2` (UID 1001). Keep this single-user app private. Use local Linux storage with file locking, not a shared network drive.
 
 Stop the app before copying the entire volume, including hidden recovery files and private settings. Restore into an empty directory with the same owner. Never merge logs or use `down -v` for upgrades.
+
+## Narrator
+
+Copy `.env.example` to `.env` and set the narrator values before starting Compose. Leave every key blank to keep the built-in stand-in.
+
+Choose one of these:
+
+1. OpenAI
+   - `NARRATOR_PROVIDER=openai`
+   - `OPENAI_API_KEY=` your OpenAI key
+   - `NARRATOR_MODEL=` optional, default `gpt-4o-mini`
+
+2. xAI (Grok)
+   - `NARRATOR_PROVIDER=xai`
+   - `XAI_API_KEY=` your xAI key
+   - `NARRATOR_MODEL=` optional, default `grok-3-mini`
+
+3. OpenAI-compatible, including OpenRouter or Z.ai for GLM
+   - `NARRATOR_PROVIDER=compatible`
+   - `NARRATOR_BASE_URL=` the service base URL
+   - `NARRATOR_API_KEY=` the service key
+   - `NARRATOR_MODEL=` the model name
+   - OpenRouter example: `NARRATOR_BASE_URL=https://openrouter.ai/api/v1` and `NARRATOR_MODEL=z-ai/glm-4.7`
+   - Z.ai example: `NARRATOR_BASE_URL=https://api.z.ai/api/paas/v4` and `NARRATOR_MODEL=glm-4.7`
+
+`NARRATOR_PROVIDER=auto` uses a compatible key first, then OpenAI, then xAI. If no key is set, the stand-in tells the story.
+
+After editing `.env`, rebuild or restart the app so it picks up the new values:
+
+```bash
+docker compose up -d --build
+```

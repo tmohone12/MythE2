@@ -1,13 +1,49 @@
 import { NarratorError, type ChatTurn } from "./providers";
 
-type Generate = (messages: ChatTurn[]) => Promise<string>;
-export async function askGM(messages: ChatTurn[], generate: Generate, invoke: (call: unknown) => unknown) {
+export type Generate = (messages: ChatTurn[], onDelta?: (chunk: string) => void) => Promise<string>;
+
+function looksLikeTool(text: string): boolean {
+  return text.startsWith("{") || text.startsWith("```") || text.startsWith("[{");
+}
+
+function proseGate(onText?: (chunk: string) => void) {
+  let buffer = "";
+  let decided: "unknown" | "prose" | "hold" = "unknown";
+  return {
+    push(chunk: string) {
+      if (!onText || decided === "hold") return;
+      if (decided === "prose") {
+        onText(chunk);
+        return;
+      }
+      buffer += chunk;
+      const trimmed = buffer.trimStart();
+      if (!trimmed) return;
+      if (looksLikeTool(trimmed)) {
+        decided = "hold";
+        buffer = "";
+        return;
+      }
+      decided = "prose";
+      onText(buffer);
+      buffer = "";
+    },
+  };
+}
+
+export async function askGM(
+  messages: ChatTurn[],
+  generate: Generate,
+  invoke: (call: unknown) => unknown,
+  onText?: (chunk: string) => void,
+) {
   const chat = [...messages];
   const requests = new Set<string>();
   const maxTools = 3;
   for (let calls = 1; calls <= maxTools + 1; calls++) {
-    const content = (await generate(chat)).trim();
-    if (!content || content.startsWith("```") || content.startsWith("[{") ) throw new NarratorError();
+    const gate = proseGate(onText);
+    const content = (await generate(chat, (chunk) => gate.push(chunk))).trim();
+    if (!content || content.startsWith("```") || content.startsWith("[{")) throw new NarratorError();
     if (!content.startsWith("{")) return { content, calls };
     if (calls > maxTools || content.length > 4000) throw new NarratorError();
     let call: unknown;

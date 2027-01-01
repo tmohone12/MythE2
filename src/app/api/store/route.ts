@@ -12,10 +12,11 @@ const MAX_BODY = 1_000_000;
 function publicNarrator(settings: NarratorSave): NarratorSave {
   return {
     provider: settings.provider,
-    keys: { openai: "", xai: "", anthropic: "", google: "" },
+    keys: { openai: "", xai: "", compatible: "", anthropic: "", google: "" },
     saved: {
       openai: Boolean(settings.keys.openai),
       xai: Boolean(settings.keys.xai),
+      compatible: Boolean(settings.keys.compatible),
       anthropic: Boolean(settings.keys.anthropic),
       google: Boolean(settings.keys.google),
     },

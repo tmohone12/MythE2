@@ -50,8 +50,9 @@ export async function settings(tx: VaultTx): Promise<NarratorSave> {
   const raw = await tx.read("private/narrator.json");
   if (raw === null) return {provider:"auto", keys:{...EMPTY_KEYS}};
   const saved: NarratorSave = JSON.parse(raw);
-  if (!NARRATOR_PROVIDERS.includes(saved.provider) || Object.keys(EMPTY_KEYS).some(key => typeof saved.keys[key as keyof typeof EMPTY_KEYS] !== "string")) throw new Error("Invalid narrator settings.");
-  return saved;
+  const keys = { ...EMPTY_KEYS, ...saved.keys };
+  if (!NARRATOR_PROVIDERS.includes(saved.provider) || Object.keys(EMPTY_KEYS).some(key => typeof keys[key as keyof typeof EMPTY_KEYS] !== "string")) throw new Error("Invalid narrator settings.");
+  return { provider: saved.provider, keys };
 }
 
 export async function configure(tx: VaultTx, incoming: NarratorSave) {
