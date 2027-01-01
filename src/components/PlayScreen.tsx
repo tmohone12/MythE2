@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useAppData } from "@/components/AppData";
+import { SAMPLE_CAMPAIGN_ID } from "@/engine/migrate";
 import { getClientStore } from "@/storage/client";
 import type { StoryMessage, StoryRecord } from "@/storage/types";
 import { formatPlayerAction, parseComposerCommand, type ActionMode } from "@/story/actions";
@@ -82,6 +83,7 @@ export function PlayScreen({
 
   async function persist(nextMessages: Message[], nextPlace = placeId) {
     const store = await getClientStore();
+    const previousPlace = storyRef.current.place_id;
     const nextStory = {
       ...storyRef.current,
       place_id: nextPlace,
@@ -90,6 +92,15 @@ export function PlayScreen({
     storyRef.current = nextStory;
     await store.saveStory(nextStory);
     await store.saveMessages(nextStory.id, nextMessages.map(toStored));
+    if (nextPlace && nextPlace !== previousPlace) {
+      const lastPlayer = [...nextMessages].reverse().find((message) => message.role === "player");
+      await store.commitTurn({
+        turnId: lastPlayer?.id ?? newId("turn"),
+        idempotencyKey: `story:${nextStory.id}:move:${lastPlayer?.id ?? "open"}:${nextPlace}`,
+        campaignId: SAMPLE_CAMPAIGN_ID,
+        changes: [{ kind: "move", entityId: nextStory.character_id, locationId: nextPlace }],
+      });
+    }
     await refreshStories();
   }
 

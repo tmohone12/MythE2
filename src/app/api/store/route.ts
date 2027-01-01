@@ -1,3 +1,4 @@
+import type { TurnProposal } from "@/engine/types";
 import { databaseConfigured } from "@/server/db";
 import { createPostgresStore } from "@/storage/postgres";
 import type { NarratorSave, StoryMessage, StoryRecord } from "@/storage/types";
@@ -50,6 +51,10 @@ export async function POST(request: Request) {
         if (!isWorld(body.world)) return Response.json({ error: "That world could not be saved." }, { status: 400 });
         await store.saveWorld(body.world as World);
         return Response.json({ ok: true });
+      case "resetSample":
+        return Response.json({ world: await store.resetSample() });
+      case "commitTurn":
+        return Response.json({ result: await store.commitTurn(body.proposal as TurnProposal) });
       case "listStories":
         return Response.json({ stories: await store.listStories() });
       case "getStory":

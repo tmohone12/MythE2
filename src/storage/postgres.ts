@@ -1,6 +1,10 @@
+import { createPostgresEngineRepository } from "@/engine/postgres";
+import { emptyRecord } from "@/engine/record";
+import { createSampleEngine, projectWorld } from "@/engine/migrate";
+import { mergeWorldIntoSnapshot } from "@/engine/world-sync";
+import { databaseConfigured, getPool, sql } from "@/server/db";
+import { newId } from "@/world/ids";
 import { createSampleWorld, SAMPLE_WORLD_ID } from "@/world/seed";
-import type { World } from "@/world/types";
-import { databaseConfigured, sql } from "@/server/db";
 import { POSTGRES_SCHEMA } from "./schema";
 import { type AppStore, type NarratorSave, type StoryMessage, type StoryRecord } from "./types";
 import type { NarratorProviderId } from "@/story/provider-choice";
@@ -17,9 +21,8 @@ async function ensureSchema(): Promise<void> {
   await ready;
 }
 
-function parseWorld(document: unknown): World {
-  if (typeof document === "string") return JSON.parse(document) as World;
-  return document as World;
+function engineRepo() {
+  return createPostgresEngineRepository(getPool());
 }
 
 function stamp(value: unknown): string {
@@ -35,23 +38,33 @@ export function createPostgresStore(): AppStore {
   return {
     async loadWorld() {
       await ensureSchema();
-      const rows = await sql<{ document: unknown }>("select document from worlds where id = $1", [SAMPLE_WORLD_ID]);
-      if (rows[0]) return parseWorld(rows[0].document);
-      const world = createSampleWorld();
-      await sql("insert into worlds (id, document) values ($1, $2::jsonb) on conflict (id) do nothing", [
-        SAMPLE_WORLD_ID,
-        JSON.stringify(world),
-      ]);
-      return world;
+      const record = await engineRepo().load();
+      return projectWorld(record.snapshot);
     },
     async saveWorld(world) {
       await ensureSchema();
-      await sql(
-        `insert into worlds (id, document, updated_at)
-         values ($1, $2::jsonb, now())
-         on conflict (id) do update set document = excluded.document, updated_at = now()`,
-        [world.id, JSON.stringify(world)],
-      );
+      const repo = engineRepo();
+      const record = await repo.load();
+      record.snapshot = mergeWorldIntoSnapshot(record.snapshot, world);
+      record.events.push({
+        id: newId("evt"),
+        turnId: "turn-world-save",
+        campaignId: record.snapshot.campaigns[0]?.id ?? "campaign",
+        idempotencyKey: `world-save-${record.events.length}`,
+        kind: "world_saved",
+        payload: { worldId: world.id },
+        createdAt: new Date().toISOString(),
+      });
+      await repo.save(record);
+    },
+    async resetSample() {
+      await ensureSchema();
+      await engineRepo().save(emptyRecord(createSampleEngine()));
+      return createSampleWorld();
+    },
+    async commitTurn(proposal) {
+      await ensureSchema();
+      return engineRepo().commitTurn(proposal);
     },
     async listStories() {
       await ensureSchema();
@@ -147,4 +160,4 @@ export function createPostgresStore(): AppStore {
   };
 }
 
-export { databaseConfigured };
+export { databaseConfigured, SAMPLE_WORLD_ID };

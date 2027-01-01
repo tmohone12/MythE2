@@ -1,11 +1,18 @@
+import { createMemoryEngineRepository } from "@/engine/memory";
+import { emptyRecord } from "@/engine/record";
+import { createSampleEngine, engineFromWorld, projectWorld } from "@/engine/migrate";
+import type { EngineRecord, TurnProposal } from "@/engine/types";
+import { mergeWorldIntoSnapshot, recordFromUnknown, worldFromRecord } from "@/engine/world-sync";
+import { newId } from "@/world/ids";
 import { createSampleWorld, SAMPLE_WORLD_ID } from "@/world/seed";
 import type { World } from "@/world/types";
 import { EMPTY_KEYS, type AppStore, type NarratorSave, type StoryMessage, type StoryRecord } from "./types";
 
 const DB_NAME = "mythengine";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 interface BrowserData {
+  engine: EngineRecord | null;
   world: World | null;
   stories: StoryRecord[];
   messages: Record<string, StoryMessage[]>;
@@ -14,6 +21,7 @@ interface BrowserData {
 
 function emptyData(): BrowserData {
   return {
+    engine: null,
     world: null,
     stories: [],
     messages: {},
@@ -53,16 +61,66 @@ async function writeData(data: BrowserData): Promise<void> {
   });
 }
 
+function engineOf(data: BrowserData): EngineRecord {
+  const saved = recordFromUnknown(data.engine);
+  if (saved) return saved;
+  if (data.world) return emptyRecord(engineFromWorld(data.world));
+  return emptyRecord(createSampleEngine());
+}
+
+async function withEngine<T>(fn: (record: EngineRecord, data: BrowserData) => Promise<T> | T): Promise<T> {
+  const data = await readData();
+  const record = engineOf(data);
+  const result = await fn(record, data);
+  data.engine = record;
+  data.world = worldFromRecord(record);
+  await writeData(data);
+  return result;
+}
+
 export function createBrowserStore(): AppStore {
   return {
     async loadWorld() {
       const data = await readData();
-      return data.world ?? createSampleWorld();
+      const record = engineOf(data);
+      if (!data.engine) {
+        data.engine = record;
+        data.world = worldFromRecord(record);
+        await writeData(data);
+      }
+      return projectWorld(record.snapshot);
     },
     async saveWorld(world) {
+      await withEngine(async (record) => {
+        record.snapshot = mergeWorldIntoSnapshot(record.snapshot, world);
+        record.events.push({
+          id: newId("evt"),
+          turnId: "turn-world-save",
+          campaignId: record.snapshot.campaigns[0]?.id ?? "campaign",
+          idempotencyKey: `world-save-${record.events.length}`,
+          kind: "world_saved",
+          payload: { worldId: world.id },
+          createdAt: new Date().toISOString(),
+        });
+      });
+    },
+    async resetSample() {
       const data = await readData();
-      data.world = world;
+      const record = emptyRecord(createSampleEngine());
+      data.engine = record;
+      data.world = createSampleWorld();
       await writeData(data);
+      return createSampleWorld();
+    },
+    async commitTurn(proposal: TurnProposal) {
+      const data = await readData();
+      const repo = createMemoryEngineRepository(engineOf(data));
+      const result = await repo.commitTurn(proposal);
+      const record = await repo.load();
+      data.engine = record;
+      data.world = worldFromRecord(record);
+      await writeData(data);
+      return result;
     },
     async listStories() {
       const data = await readData();
@@ -79,6 +137,7 @@ export function createBrowserStore(): AppStore {
     async saveStory(story) {
       const data = await readData();
       data.stories = [story, ...data.stories.filter((item) => item.id !== story.id)];
+      if (!data.engine) data.engine = engineOf(data);
       await writeData(data);
     },
     async saveMessages(storyId, messages) {
@@ -86,6 +145,7 @@ export function createBrowserStore(): AppStore {
       data.messages[storyId] = messages;
       const story = data.stories.find((item) => item.id === storyId);
       if (story) story.updated_at = new Date().toISOString();
+      if (!data.engine) data.engine = engineOf(data);
       await writeData(data);
     },
     async loadNarrator() {
@@ -95,6 +155,7 @@ export function createBrowserStore(): AppStore {
     async saveNarrator(settings) {
       const data = await readData();
       data.narrator = settings;
+      if (!data.engine) data.engine = engineOf(data);
       await writeData(data);
     },
   };

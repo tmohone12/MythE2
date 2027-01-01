@@ -1,0 +1,95 @@
+import type { FieldDef } from "@/world/types";
+import { EngineError, type EngineSnapshot, type Entity } from "./types";
+
+function entityById(snapshot: EngineSnapshot, id: string): Entity | undefined {
+  return snapshot.entities.find((item) => item.id === id);
+}
+
+function assertTarget(snapshot: EngineSnapshot, field: FieldDef, targetId: string, selfId: string): void {
+  const target = entityById(snapshot, targetId);
+  if (!target) {
+    throw new EngineError(`${field.label} points at a record that does not exist.`);
+  }
+  if (field.targetTypeId && target.typeId !== field.targetTypeId) {
+    throw new EngineError(`${field.label} points at the wrong kind of record.`);
+  }
+  if (targetId === selfId && field.targetTypeId === target.typeId) {
+    throw new EngineError(`${field.label} cannot point at the same record.`);
+  }
+}
+
+export function validateSnapshot(snapshot: EngineSnapshot): void {
+  const ids = new Set<string>();
+  for (const entity of snapshot.entities) {
+    if (!entity.id.trim()) throw new EngineError("Every record needs a stable id.");
+    if (ids.has(entity.id)) throw new EngineError("Two records cannot share an id.");
+    ids.add(entity.id);
+    const type = snapshot.types.find((item) => item.id === entity.typeId);
+    if (!type) throw new EngineError(`${entity.name} uses a type that does not exist.`);
+    if (entity.layer === "world" && (entity.campaignId || entity.sceneId)) {
+      throw new EngineError("World records cannot belong to a campaign or scene.");
+    }
+    if (entity.layer === "campaign" && !entity.campaignId) {
+      throw new EngineError("Campaign records need a campaign id.");
+    }
+    if (entity.layer === "scene" && (!entity.campaignId || !entity.sceneId)) {
+      throw new EngineError("Scene records need a campaign and a scene.");
+    }
+    for (const field of type.fields) {
+      const value = entity.fields[field.key];
+      if (field.kind === "reference" && typeof value === "string" && value) {
+        assertTarget(snapshot, field, value, entity.id);
+      }
+      if (field.kind === "referenceList" && Array.isArray(value)) {
+        for (const targetId of value) assertTarget(snapshot, field, targetId, entity.id);
+      }
+    }
+  }
+
+  for (const campaign of snapshot.campaigns) {
+    if (!campaign.id.trim()) throw new EngineError("Every campaign needs a stable id.");
+    for (const [entityId, locationId] of Object.entries(campaign.locations)) {
+      if (!entityById(snapshot, entityId)) {
+        throw new EngineError("A campaign location points at a missing character.");
+      }
+      const place = entityById(snapshot, locationId);
+      const placeType = place ? snapshot.types.find((item) => item.id === place.typeId) : undefined;
+      if (!place || placeType?.designation !== "place") {
+        throw new EngineError("A campaign location must point at a real place.");
+      }
+    }
+    for (const entityId of Object.keys(campaign.resources)) {
+      if (!entityById(snapshot, entityId)) {
+        throw new EngineError("A campaign resource belongs to a missing record.");
+      }
+    }
+  }
+
+  for (const scene of snapshot.scenes) {
+    if (!snapshot.campaigns.some((campaign) => campaign.id === scene.campaignId)) {
+      throw new EngineError("A scene must belong to a campaign.");
+    }
+    const place = entityById(snapshot, scene.locationId);
+    const placeType = place ? snapshot.types.find((item) => item.id === place.typeId) : undefined;
+    if (!place || placeType?.designation !== "place") {
+      throw new EngineError("A scene must take place in a real place.");
+    }
+    for (const participantId of scene.participantIds) {
+      if (!entityById(snapshot, participantId)) {
+        throw new EngineError("A scene participant does not exist.");
+      }
+    }
+  }
+
+  for (const record of snapshot.knowledge) {
+    if (!entityById(snapshot, record.holderId)) {
+      throw new EngineError("Knowledge must belong to a real character.");
+    }
+    if (record.subjectId && !entityById(snapshot, record.subjectId)) {
+      throw new EngineError("Knowledge points at a record that does not exist.");
+    }
+    if (!snapshot.campaigns.some((campaign) => campaign.id === record.campaignId)) {
+      throw new EngineError("Knowledge must belong to a campaign.");
+    }
+  }
+}

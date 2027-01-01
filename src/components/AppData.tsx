@@ -57,9 +57,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const restoreSample = useCallback(async () => {
-    const sample = createSampleWorld();
-    await saveWorld(sample);
-  }, [saveWorld]);
+    const store = await getClientStore();
+    const sample = await store.resetSample();
+    setWorld(sample);
+  }, []);
 
   const value = useMemo(
     () => ({ world, stories, ready, error, saveWorld, restoreSample, refreshStories }),

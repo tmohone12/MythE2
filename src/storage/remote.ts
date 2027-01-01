@@ -1,3 +1,4 @@
+import type { TurnProposal, TurnResult } from "@/engine/types";
 import type { World } from "@/world/types";
 import type { AppStore, NarratorSave, StoryMessage, StoryRecord } from "./types";
 
@@ -16,6 +17,9 @@ export function createRemoteStore(): AppStore {
   return {
     loadWorld: () => call<{ world: World }>({ op: "loadWorld" }).then((payload) => payload.world),
     saveWorld: (world) => call({ op: "saveWorld", world }).then(() => undefined),
+    resetSample: () => call<{ world: World }>({ op: "resetSample" }).then((payload) => payload.world),
+    commitTurn: (proposal: TurnProposal) =>
+      call<{ result: TurnResult }>({ op: "commitTurn", proposal }).then((payload) => payload.result),
     listStories: () => call<{ stories: StoryRecord[] }>({ op: "listStories" }).then((payload) => payload.stories),
     getStory: (id) => call<{ story: StoryRecord | null }>({ op: "getStory", id }).then((payload) => payload.story),
     listMessages: (storyId) =>

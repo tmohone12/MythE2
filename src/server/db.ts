@@ -7,13 +7,17 @@ export function databaseConfigured(): boolean {
   return databaseUrl !== "";
 }
 
-export async function sql<T = Record<string, unknown>>(
-  text: string,
-  params: unknown[] = [],
-): Promise<T[]> {
+export function getPool(): pg.Pool {
   if (databaseUrl === "") {
     throw new Error("No database is configured.");
   }
   cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
-  return (await cache.dbPool.query(text, params)).rows as T[];
+  return cache.dbPool;
+}
+
+export async function sql<T = Record<string, unknown>>(
+  text: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  return (await getPool().query(text, params)).rows as T[];
 }

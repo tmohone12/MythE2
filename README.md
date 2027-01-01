@@ -13,7 +13,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). The sample world loads on its own. With no narrator key, a built-in stand-in tells the story.
 
-Saved stories and builder edits stay in the browser. The sample world ships with the app. If a real database is connected later, the same storage layer can use it.
+Saved stories and builder edits stay in the browser on the published app. The sample world ships with the app. The engine also has a PostgreSQL repository for local use. Architecture rules live in `docs/ENGINEERING_GUIDELINE.md`.
 
 ## Narrator keys
 
@@ -35,5 +35,6 @@ npm run lint
 - A card library for the world, characters, places, and saved stories
 - A separate builder for creating and editing files
 - A sample world with Aurion of House Vael
+- A layered entity schema and an event ledger for accepted state changes
 
-Nested maps, a worldbuilding assistant, and rules scripts are later milestones.
+GM tools, the context compiler, memory, and Inspect Turn are later steps in the engineering guideline.
