@@ -6,6 +6,8 @@ Read [`STORY_SPEC.md`](STORY_SPEC.md) first. The JSON Schema is [`story.schema.j
 
 Places nest through `parent`. Build them top-down: create Westeros, then Crownlands with `parent` pointing at Westeros, then King's Landing, then the Red Keep, then the Throne Room. Optional `kind` is `region`, `realm`, `city`, `district`, `building`, `room`, `wilderness`, or `other`. `validate_story` reports a parent cycle. Older worlds without `kind` still load.
 
+Raven may author opening threads and promises on `story.start.threads` and `story.start.promises`. Older packages may omit both. During play the narrator opens, updates, and resolves threads and records promises through tools. Code validates them.
+
 ## CLI
 
 From the repository root, after `npm install`:
@@ -67,7 +69,7 @@ MCP import and export paths must stay inside `MYTHE2_MCP_PATH_ROOT`, which defau
 | `create_type` | Add a custom type, including reserved `type-faction` |
 | `update_story` | Premise, tone, genre, rules, start, instructions |
 | `start_campaign` | Open a playthrough from the authored start |
-| `get_campaign_state` | Read one playthrough's statuses, bonds, locations, and narrator-created records |
+| `get_campaign_state` | Read one playthrough's statuses, bonds, locations, narrator-created records, threads, and promises |
 | `get_story_change_log` | Read the inspectable story change log for one playthrough |
 
 Resources: `mythe2://story-spec`, `mythe2://story-schema`.

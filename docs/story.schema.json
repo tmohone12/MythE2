@@ -343,6 +343,129 @@
           "items": {
             "$ref": "#/$defs/StoryKnowledge"
           }
+        },
+        "threads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoryThreadStart"
+          }
+        },
+        "promises": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoryPromiseStart"
+          }
+        }
+      }
+    },
+    "StoryThreadStart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "summary"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$",
+          "description": "Stable vault id. Letters, digits, underscore, dot, and hyphen only."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "quest",
+            "mystery",
+            "goal",
+            "other"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "characterIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$",
+            "description": "Stable vault id. Letters, digits, underscore, dot, and hyphen only."
+          }
+        },
+        "placeId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$",
+              "description": "Stable vault id. Letters, digits, underscore, dot, and hyphen only."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "StoryPromiseStart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "fromId",
+        "toId",
+        "what"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$",
+          "description": "Stable vault id. Letters, digits, underscore, dot, and hyphen only."
+        },
+        "fromId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$",
+          "description": "Stable vault id. Letters, digits, underscore, dot, and hyphen only."
+        },
+        "toId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$",
+          "description": "Stable vault id. Letters, digits, underscore, dot, and hyphen only."
+        },
+        "what": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dueLabel": {
+          "type": "string"
+        },
+        "dueDay": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },

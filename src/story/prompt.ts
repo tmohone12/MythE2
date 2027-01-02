@@ -3,7 +3,9 @@ import type { EngineRecord } from "@/engine/types";
 import type { StoryMessage } from "@/storage/types";
 import { compileScene, PROMPT_SECTION_ORDER, type PromptSectionId } from "./compiler";
 import { compileContinuity, formatRecentDialogue } from "./continuity";
-import { GM_INSTRUCTIONS, GM_TOOL_FALLBACK } from "./gm-tools";
+import { GM_STYLE_INSTRUCTIONS, GM_TOOL_FALLBACK, withCoreRules } from "./gm-tools";
+import { formatNpcMemory } from "./npc-memory";
+import { formatThreadsAndPromises } from "./threads";
 import { completeSentences } from "./text";
 
 /** Compiled narrator text only. Native tool schemas are sent separately and are not counted here.
@@ -89,6 +91,7 @@ export function compilePrompt(input: {
   situational: string;
   toolMode: "native" | "json";
   archiveNotes?: string[];
+  npcMemories?: ReadonlyMap<string, string>;
 }): CompiledPrompt {
   const compiled = compileScene(input.record, input.campaignId, input.actorId, input.query);
   const continuity = compileContinuity(
@@ -101,7 +104,7 @@ export function compilePrompt(input: {
   );
   const narration = input.narration ?? narrationFromStory(null, input.record.snapshot.worldSummary);
   const role = [
-    input.instructions?.trim() || GM_INSTRUCTIONS,
+    withCoreRules(input.instructions?.trim() || GM_STYLE_INSTRUCTIONS),
     input.toolMode === "json" ? GM_TOOL_FALLBACK : "Use the provided tools when a name, record, rule, or lasting story change must be resolved. Never put tool requests in the narration.",
     "When narrating, write plain prose. Put every spoken line in quotation marks. Keep the reply to a few short paragraphs, then stop so the player can act.",
     "Lasting story changes go through tools, not prose. Use them sparingly. Dead characters cannot speak or act.",
@@ -119,7 +122,16 @@ export function compilePrompt(input: {
     `Content style: ${narration.contentStyle}`,
   ].filter(Boolean);
 
-  const storyBits = [continuity.summary, ...(input.archiveNotes ?? [])].filter(Boolean);
+  const threadNotes = formatThreadsAndPromises(input.record.snapshot, compiled.participants, compiled.locationId);
+  const storyBits = [continuity.summary, threadNotes, ...(input.archiveNotes ?? [])].filter(Boolean);
+  const npcMemoryBlocks = compiled.participants
+    .filter((id) => id !== input.actorId)
+    .map((id) => {
+      const name = input.record.snapshot.entities.find((item) => item.id === id)?.name;
+      const memory = formatNpcMemory(input.npcMemories?.get(id));
+      return name && memory ? `${name}\n${memory}` : "";
+    })
+    .filter(Boolean);
   const situationalBits = [
     input.situational,
     ...narration.situational.map((rule) => `When ${rule.when}: ${rule.instruction}`),
@@ -134,7 +146,7 @@ export function compilePrompt(input: {
     world: compiled.sections.world,
     scene: compiled.sections.scene,
     player: compiled.sections.player,
-    npcs: compiled.sections.npcs,
+    npcs: npcMemoryBlocks.length ? `${compiled.sections.npcs}\n\n${npcMemoryBlocks.join("\n\n")}` : compiled.sections.npcs,
     lore: compiled.sections.lore,
     beliefs: compiled.sections.beliefs.replace(/^## .*beliefs/m, "## Player beliefs"),
     developments: compiled.sections.developments,

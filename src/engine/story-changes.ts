@@ -1,5 +1,5 @@
 import { slugify, uniqueSlug } from "@/world/ids";
-import { EngineError, type CampaignState, type EngineSnapshot, type Entity, type ProposedChange } from "./types";
+import { EngineError, type CampaignState, type EngineSnapshot, type Entity, type PromiseStatus, type ProposedChange, type ThreadKind } from "./types";
 
 export const CHARACTER_STATUSES = ["alive", "injured", "dead", "missing", "imprisoned"] as const;
 export type CharacterStatus = (typeof CHARACTER_STATUSES)[number];
@@ -25,7 +25,15 @@ export const STORY_CHANGE_KINDS = [
   "set_relationship",
   "gain_item",
   "lose_item",
+  "open_thread",
+  "update_thread",
+  "resolve_thread",
+  "record_promise",
+  "resolve_promise",
 ] as const;
+
+export const THREAD_KINDS = ["quest", "mystery", "goal", "other"] as const;
+export const PROMISE_STATUSES = ["open", "kept", "broken", "released"] as const;
 
 export const STORY_CHANGE_CAPS = {
   total: 8,
@@ -37,6 +45,11 @@ export const STORY_CHANGE_CAPS = {
   set_knowledge: 3,
   gain_item: 3,
   lose_item: 3,
+  open_thread: 2,
+  update_thread: 3,
+  resolve_thread: 2,
+  record_promise: 2,
+  resolve_promise: 2,
 } as const;
 
 export interface CharacterBond {
@@ -64,6 +77,14 @@ export function isRelationshipType(value: unknown): value is RelationshipType {
   return typeof value === "string" && (RELATIONSHIP_TYPES as readonly string[]).includes(value);
 }
 
+export function isThreadKind(value: unknown): value is ThreadKind {
+  return typeof value === "string" && (THREAD_KINDS as readonly string[]).includes(value);
+}
+
+export function isPromiseStatus(value: unknown): value is PromiseStatus {
+  return typeof value === "string" && (PROMISE_STATUSES as readonly string[]).includes(value);
+}
+
 export function isStoryChange(change: ProposedChange): boolean {
   return (STORY_CHANGE_KINDS as readonly string[]).includes(change.kind)
     || change.kind === "set_knowledge"
@@ -82,6 +103,8 @@ export function ensureCampaignPlayState(campaign: CampaignState): CampaignState 
   campaign.bonds ??= [];
   campaign.createdIds ??= [];
   campaign.heldItems ??= {};
+  campaign.threads ??= [];
+  campaign.promises ??= [];
   return campaign;
 }
 
@@ -258,11 +281,31 @@ export function participantsAfterPlayerArrival(snapshot: EngineSnapshot, campaig
   return playerId ? [playerId, ...others] : others;
 }
 
-/** An authored participant stays if they moved only to an ancestor of the current room. */
-export function npcMoveRemovesFromScene(snapshot: EngineSnapshot, scenePlaceId: string, destinationId: string): boolean {
-  if (destinationId === scenePlaceId) return false;
-  if (isAncestorPlace(snapshot, destinationId, scenePlaceId)) return false;
-  return true;
+/** An NPC who moves to any place other than the player's current place leaves the scene. */
+export function npcMoveRemovesFromScene(_snapshot: EngineSnapshot, scenePlaceId: string, destinationId: string): boolean {
+  return destinationId !== scenePlaceId;
+}
+
+export function findThread(campaign: CampaignState, token: string) {
+  const query = token.trim().toLowerCase();
+  if (!query) return undefined;
+  const threads = campaign.threads ?? [];
+  return threads.find((item) => item.id === token.trim())
+    ?? threads.find((item) => item.title.toLowerCase() === query)
+    ?? threads.find((item) => namesAreClose(item.title, token));
+}
+
+export function findPromise(campaign: CampaignState, token: string) {
+  const query = token.trim().toLowerCase();
+  if (!query) return undefined;
+  const promises = campaign.promises ?? [];
+  return promises.find((item) => item.id === token.trim())
+    ?? promises.find((item) => item.what.toLowerCase() === query)
+    ?? promises.find((item) => item.what.toLowerCase().includes(query) || query.includes(item.what.toLowerCase()));
+}
+
+export function promiseIsOverdue(promise: { status: string; dueDay: number | null }, calendarDay: number): boolean {
+  return promise.status === "open" && typeof promise.dueDay === "number" && calendarDay > promise.dueDay;
 }
 
 export function addParticipant(snapshot: EngineSnapshot, campaignId: string, characterId: string): void {
@@ -292,6 +335,20 @@ export function changeLabel(change: ProposedChange, snapshot: EngineSnapshot, ac
   if (change.kind === "set_knowledge") return `Learned: ${change.statement.length > 48 ? `${change.statement.slice(0, 45)}…` : change.statement}`;
   if (change.kind === "gain_item") return `Gained: ${change.name}`;
   if (change.kind === "lose_item") return `Lost: ${change.name}`;
+  if (change.kind === "open_thread") return `New thread: ${change.title}`;
+  if (change.kind === "update_thread") {
+    const title = snapshot.campaigns[0]?.threads?.find((item) => item.id === change.threadId)?.title ?? change.threadId;
+    return `Thread updated: ${title}`;
+  }
+  if (change.kind === "resolve_thread") {
+    const title = snapshot.campaigns[0]?.threads?.find((item) => item.id === change.threadId)?.title ?? change.threadId;
+    return `Resolved thread: ${title}`;
+  }
+  if (change.kind === "record_promise") return `Promise: ${change.what.length > 42 ? `${change.what.slice(0, 39)}…` : change.what}`;
+  if (change.kind === "resolve_promise") {
+    const what = snapshot.campaigns[0]?.promises?.find((item) => item.id === change.promiseId)?.what ?? change.promiseId;
+    return `Promise ${change.status}: ${what.length > 36 ? `${what.slice(0, 33)}…` : what}`;
+  }
   if (change.kind === "update_entity") return `${nameOf(change.entityId)} changed`;
   if (change.kind === "transfer") return `Paid ${change.amount} ${change.resource}`;
   if (change.kind === "advance_calendar") return `Waited ${change.days} day${change.days === 1 ? "" : "s"}`;
@@ -306,5 +363,9 @@ export function changeTarget(change: ProposedChange): { id: string; slug?: strin
   if (change.kind === "set_knowledge") return { id: change.holderId };
   if (change.kind === "gain_item" || change.kind === "lose_item") return { id: change.itemId };
   if (change.kind === "update_entity") return { id: change.entityId };
+  if (change.kind === "open_thread") return { id: change.id };
+  if (change.kind === "update_thread" || change.kind === "resolve_thread") return { id: change.threadId };
+  if (change.kind === "record_promise") return { id: change.id };
+  if (change.kind === "resolve_promise") return { id: change.promiseId };
   return null;
 }

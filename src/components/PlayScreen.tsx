@@ -76,6 +76,8 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
   const [composing, setComposing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const [journalOpen, setJournalOpen] = useState(false);
+  const [journalTab, setJournalTab] = useState<"threads" | "promises" | "chapters">("threads");
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -249,6 +251,16 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
             >
               Story log
             </button>
+            <button
+              className="menu-link"
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setJournalOpen(true);
+              }}
+            >
+              Journal
+            </button>
           </div>
         ) : null}
       </header>
@@ -317,6 +329,78 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
           <div ref={bottom} />
           {error ? <p className="error">{error}</p> : null}
         </div>
+
+        {journalOpen ? (
+          <div className="story-log journal-panel" role="dialog" aria-label="Journal">
+            <div className="story-log-head">
+              <h2>Journal</h2>
+              <button className="text-button" type="button" onClick={() => setJournalOpen(false)}>
+                Close
+              </button>
+            </div>
+            <div className="journal-tabs" role="tablist" aria-label="Journal sections">
+              {(["threads", "promises", "chapters"] as const).map((tab) => (
+                <button
+                  key={tab}
+                  className={tab === journalTab ? "mode-chip active" : "mode-chip"}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === journalTab}
+                  onClick={() => setJournalTab(tab)}
+                >
+                  {tab === "threads" ? "Threads" : tab === "promises" ? "Promises" : "Chapters"}
+                </button>
+              ))}
+            </div>
+            {journalTab === "threads" ? (
+              (current.journalView?.threads ?? []).length === 0 ? <p className="note">No threads yet.</p> : (
+                <div className="journal-list">
+                  {(current.journalView?.threads ?? []).map((thread) => (
+                    <article key={thread.id} className="journal-card">
+                      <div className="change-chips">
+                        <span className="change-chip">{thread.status === "resolved" ? "Resolved" : "Open"} · {thread.kind}</span>
+                      </div>
+                      <h3>{thread.title}</h3>
+                      <p>{thread.summary}</p>
+                    </article>
+                  ))}
+                </div>
+              )
+            ) : null}
+            {journalTab === "promises" ? (
+              (current.journalView?.promises ?? []).length === 0 ? <p className="note">No promises yet.</p> : (
+                <div className="journal-list">
+                  {(current.journalView?.promises ?? []).map((promise) => (
+                    <article key={promise.id} className="journal-card">
+                      <div className="change-chips">
+                        <span className="change-chip">{promise.overdue ? "Overdue" : promise.status}</span>
+                      </div>
+                      <h3>{promise.from} → {promise.to}</h3>
+                      <p>{promise.what}</p>
+                      {promise.due ? <p className="note">Due: {promise.due}</p> : null}
+                    </article>
+                  ))}
+                </div>
+              )
+            ) : null}
+            {journalTab === "chapters" ? (
+              <>
+                {current.journalView?.arcSummary ? <p className="journal-arc">{current.journalView.arcSummary}</p> : null}
+                {(current.journalView?.chapters ?? []).length === 0 ? <p className="note">No closed chapters yet.</p> : (
+                  <div className="journal-list">
+                    {(current.journalView?.chapters ?? []).map((chapter) => (
+                      <article key={chapter.number} className="journal-card">
+                        <p className="kicker">Chapter {chapter.number}</p>
+                        <h3>{chapter.title}</h3>
+                        <p>{chapter.synopsis}</p>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : null}
+          </div>
+        ) : null}
 
         {logOpen ? (
           <div className="story-log" role="dialog" aria-label="Story log">

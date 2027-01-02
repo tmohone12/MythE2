@@ -46,11 +46,11 @@ it("archives a promise on departure and drops the closed chapter on undo", async
     storyId:"demo", requestId:`r${revision}`, revision, kind, mode:"do", text,
   }, async () => revision === 2 ? "Lysara pledges the amber key." : "The sky darkens.");
   await send(1,"open");
-  const promise = await send(2,"continue");
+  await send(2,"continue");
   const traveled = await send(3,"turn","go to The Glass Harbor");
   const memory = (file:string) => readFile(join(dir,`stories/demo/memory/${file}.md`),"utf8").catch(()=>"");
   expect(await memory("chapters")).toContain("amber key");
-  expect(await memory("chapters")).toContain(promise.latest!.replyId);
+  expect(await memory("chapters")).toContain("Chapter 1");
   expect(await memory("arcs")).toContain("amber key");
   await send(traveled.revision,"undo");
   expect(await memory("chapters")).not.toContain("amber key");
@@ -103,6 +103,8 @@ it("uses file instructions, structured inventory and initial state, not a fresh 
   await writeFile(join(dir,"gm/instructions.md"),"Speak in short sentences.");
   const result = await playTurn({kind:"open",storyId:"demo",requestId:"one",revision:1}, async messages => {
     expect(messages[0].content).toContain("Speak in short sentences.");
+    expect(messages[0].content).toContain("Leave player choices to the player.");
+    expect(messages[0].content).toContain("Never default to the player's race");
     return "High tide.";
   });
   expect(result.latest?.receipt?.marks).toBe(origin.campaign.resources["char-aurion"].marks);

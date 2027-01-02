@@ -1,5 +1,7 @@
 import { GM_INSTRUCTIONS, GM_NATIVE_TOOLS, sceneTools } from "./gm-tools";
-import { searchArchive } from "./archive-search";
+import { retrieveMemories } from "./retrieval";
+import { formatStorySoFar } from "./summaries";
+import { npcMemories } from "./npc-memory";
 import { askGM, type Generate } from "./tool-round";
 import type { ProposedChange } from "@/engine/types";
 import { createGM } from "@/engine/gm";
@@ -79,6 +81,9 @@ interface SceneInput extends NarratorTurnInput {
   replyId: string;
   journal: JournalEntry[];
   overlay?: import("@/engine/story-changes").PlayRecordOverlay;
+  messages?: StoryMessage[];
+  embeddingVectors?: ReadonlyMap<string, number[]>;
+  queryVector?: number[];
 }
 
 export async function runScene(
@@ -108,17 +113,27 @@ export async function runScene(
     : stageChanges(before, replyId, actor, changes);
   const query = action || input.history.at(-1)?.content || "";
   const replies = new Map(journal.map(item => [item.turn.id, item.replyId]));
-  const arcs = input.archive?.arcs.slice(-2) ?? [];
-  const relatedNames = record.snapshot.scenes[0].participantIds.filter(id => id !== actor)
-    .map(id => getFile(world, id)?.name).filter((name): name is string => !!name);
-  const recalled = searchArchive(input.archive?.archived ?? [], query, relatedNames);
+  const relatedNames = [
+    getFile(world, actor)?.name,
+    record.snapshot.entities.find((item) => item.id === record.snapshot.scenes[0].locationId)?.name,
+    ...record.snapshot.scenes[0].participantIds.filter(id => id !== actor)
+      .map(id => record.snapshot.entities.find(item => item.id === id)?.name ?? getFile(world, id)?.name),
+  ].filter((name): name is string => !!name);
+  const recalled = retrieveMemories({
+    archived: input.archive?.archived ?? [],
+    query: `${query} ${relatedNames.join(" ")}`,
+    relatedNames,
+    vectors: input.embeddingVectors,
+    queryVector: input.queryVector,
+  });
+  const layered = input.archive?.layered ? formatStorySoFar(input.archive.layered) : "";
   const archiveNotes = [
-    ...arcs.flatMap(arc => arc.endings.map(ending => ending.text)),
+    layered,
     ...recalled.map(hit => hit.text),
   ].filter(Boolean);
+  const memories = npcMemories(record.snapshot, journal, input.messages ?? input.history, actor);
   const sources = new Set<string>();
   for (const hit of recalled) sources.add(hit.id);
-  for (const arc of arcs) for (const ending of arc.endings) sources.add(ending.id);
   let omitted = input.archive?.archived.filter(m => !sources.has(m.id)).length ?? 0;
   const omittedDetails: string[] = [];
   const campaign = record.snapshot.campaigns[0];
@@ -176,7 +191,7 @@ export async function runScene(
       record, campaignId, actorId: actor, query, history: input.history, replies,
       instructions: input.instructions ?? GM_INSTRUCTIONS,
       narration: input.narration ?? narrationFromStory(input.story, world.summary),
-      situational, toolMode: nativeTools ? "native" : "json", archiveNotes,
+      situational, toolMode: nativeTools ? "native" : "json", archiveNotes, npcMemories: memories,
     });
     locationId = compiled.locationId;
     historyIds = compiled.recent.map(item => item.id);
@@ -193,7 +208,16 @@ export async function runScene(
       messages.push({ role: "user", content: player });
     }
     const view = createGM(record, campaignId, actor);
-    const dispatch = sceneTools(gm, view, changes, outcomes, compiled.participants);
+    const playerEntity = record.snapshot.entities.find((item) => item.id === actor);
+    const raceId = typeof playerEntity?.fields.race === "string" ? playerEntity.fields.race : "";
+    const cultureId = typeof playerEntity?.fields.culture === "string" ? playerEntity.fields.culture : "";
+    const dispatch = sceneTools(gm, view, changes, outcomes, compiled.participants, {
+      playerRaceId: raceId,
+      playerCultureId: cultureId,
+      playerRaceName: record.snapshot.entities.find((item) => item.id === raceId)?.name,
+      playerCultureName: record.snapshot.entities.find((item) => item.id === cultureId)?.name,
+      mentionedText: `${action} ${input.history.map((item) => item.content).join(" ")}`,
+    });
     model = generate ? "injected" : target?.model ?? "standin";
     const reply = await askGM(messages, generate ?? (async (chat, onDelta) => {
       if (!target) throw new NarratorError();
@@ -218,7 +242,7 @@ export async function runScene(
   }
   if (!content.trim()) throw new NarratorError();
   locationId = record.snapshot.scenes[0].locationId;
-  entry.receipt = { version: "scene-4", model: generate ? "injected" : model, calls,
+  entry.receipt = { version: "scene-5", model: generate ? "injected" : model, calls,
     elapsedMs: Date.now() - started, sources: [...sources], omitted, omittedDetails, historyIds,
     tools, proposed: previous ? outcomes as unknown as ProposedChange[] : [...changes, ...entry.events.filter(event => event.kind !== "transfer" && event.kind !== "advance_calendar" && !(event.kind === "move" && event.payload.entityId === actor)).map(event => event.payload as unknown as ProposedChange)], day, marks };
   return { content: content.trim(), entry, locationId };

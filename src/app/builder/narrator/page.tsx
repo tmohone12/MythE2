@@ -191,6 +191,12 @@ export default function NarratorSettingsPage() {
       <p className="lede">
         The narrator tells the story. Players never see keys, model names, or technical details. This Settings page is for you, so model names are shown here. Image keys live on the server.
       </p>
+      <p className="note" style={{ marginTop: 16 }}>
+        Lasting story changes need a model that can call tools. OpenAI, xAI, Anthropic, Google, and most OpenRouter or NanoGPT chat models receive the tool list with tool choice set to auto. If a model writes a stranger and never calls a tool, nothing breaks: the turn still saves as prose. Models that usually call tools well include GPT-4o mini, GPT-4.1, Claude Sonnet, Gemini Flash, Grok, and DeepSeek V3. Some flash or small models, including GLM Flash and some DeepSeek Pro builds, may narrate a new person without calling a tool. Prefer a tool-capable model when new characters, places, threads, or promises must be saved.
+      </p>
+      <p className="note" style={{ marginTop: 12 }}>
+        Memory search uses OpenRouter embeddings when an OpenRouter key is set. With no embedding key, the story falls back to keyword search. Chapter summaries are written by the engine when a chapter closes, with no extra narrator call.
+      </p>
       {env.provider ? (
         <p className="note">The server is using narrator provider {env.provider}{env.model ? ` with model ${env.model}` : ""}.</p>
       ) : null}

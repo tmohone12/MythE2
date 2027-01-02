@@ -8,10 +8,15 @@ import {
   assertStoryCaps,
   canSpeakOrAct,
   findCloseName,
+  findPromise,
+  findThread,
   resolveExistingRecord,
   resolveExistingRecords,
   isCharacterStatus,
+  isPromiseStatus,
   isRelationshipType,
+  isThreadKind,
+  namesAreClose,
   nextSlug,
 } from "./story-changes";
 import {
@@ -354,6 +359,50 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
       return;
     }
 
+    if (kind === "open_thread") {
+      assertOnlyKeys(change, ["kind", "id", "title", "threadKind", "summary", "characterIds", "placeId"], "open_thread");
+      requireString(change.id, "A new thread needs an id.");
+      requireString(change.title, "A new thread needs a title.");
+      requireString(change.summary, "A new thread needs a summary.");
+      if (!isThreadKind(change.threadKind)) throw new EngineError("A thread kind must be quest, mystery, goal, or other.");
+      if (!Array.isArray(change.characterIds) || !change.characterIds.every((id) => typeof id === "string")) {
+        throw new EngineError("A thread's characters must be a list of ids.");
+      }
+      if (change.placeId !== null && typeof change.placeId !== "string") throw new EngineError("A thread place must be a place id or null.");
+      return;
+    }
+    if (kind === "update_thread") {
+      assertOnlyKeys(change, ["kind", "threadId", "summary", "characterIds", "placeId"], "update_thread");
+      requireString(change.threadId, "A thread update needs a thread.");
+      return;
+    }
+    if (kind === "resolve_thread") {
+      assertOnlyKeys(change, ["kind", "threadId", "outcome"], "resolve_thread");
+      requireString(change.threadId, "Resolving a thread needs a thread.");
+      if (typeof change.outcome !== "string") throw new EngineError("A resolved thread needs outcome text.");
+      return;
+    }
+    if (kind === "record_promise") {
+      assertOnlyKeys(change, ["kind", "id", "fromId", "toId", "what", "dueLabel", "dueDay"], "record_promise");
+      requireString(change.id, "A promise needs an id.");
+      requireString(change.fromId, "A promise needs who promised.");
+      requireString(change.toId, "A promise needs who received it.");
+      requireString(change.what, "A promise needs what was promised.");
+      if (typeof change.dueLabel !== "string") throw new EngineError("A promise due label must be text.");
+      if (change.dueDay !== null && (typeof change.dueDay !== "number" || !Number.isInteger(change.dueDay))) {
+        throw new EngineError("A promise due day must be a whole number or null.");
+      }
+      return;
+    }
+    if (kind === "resolve_promise") {
+      assertOnlyKeys(change, ["kind", "promiseId", "status"], "resolve_promise");
+      requireString(change.promiseId, "Resolving a promise needs a promise.");
+      if (!isPromiseStatus(change.status) || change.status === "open") {
+        throw new EngineError("A promise can be kept, broken, or released.");
+      }
+      return;
+    }
+
     throw new EngineError(`Unsupported change kind "${kind}".`);
   }
 
@@ -438,6 +487,22 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
       const holder = visibleEntity(change.characterId);
       if (!holder || !isCharacter(holder)) throw new EngineError("Only a character can lose an item.");
     }
+    if (change.kind === "open_thread") {
+      if ((campaign!.threads ?? []).some((item) => namesAreClose(item.title, change.title))) {
+        throw new EngineError("That thread is too close to an existing thread.");
+      }
+    }
+    if (change.kind === "update_thread" || change.kind === "resolve_thread") {
+      if (!findThread(campaign!, change.threadId)) throw new EngineError("That thread does not exist.");
+    }
+    if (change.kind === "record_promise") {
+      const from = visibleEntity(change.fromId);
+      const to = visibleEntity(change.toId);
+      if (!from || !isCharacter(from) || !to || !isCharacter(to)) throw new EngineError("A promise needs two real characters.");
+    }
+    if (change.kind === "resolve_promise") {
+      if (!findPromise(campaign!, change.promiseId)) throw new EngineError("That promise does not exist.");
+    }
   }
 
   function completeStoryChange(change: ProposedChange): ProposedChange {
@@ -482,6 +547,22 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
         .find((item) => item.itemId === change.itemId || item.name.toLowerCase() === change.name.trim().toLowerCase());
       if (!byName) throw new EngineError("That character does not hold that item.");
       return { ...change, itemId: byName.itemId, name: byName.name };
+    }
+    if (change.kind === "open_thread") {
+      return { ...change, id: change.id?.trim() || newId("thread") };
+    }
+    if (change.kind === "update_thread" || change.kind === "resolve_thread") {
+      const thread = findThread(campaign!, change.threadId);
+      if (!thread) throw new EngineError("That thread does not exist.");
+      return { ...change, threadId: thread.id };
+    }
+    if (change.kind === "record_promise") {
+      return { ...change, id: change.id?.trim() || newId("promise") };
+    }
+    if (change.kind === "resolve_promise") {
+      const promise = findPromise(campaign!, change.promiseId);
+      if (!promise) throw new EngineError("That promise does not exist.");
+      return { ...change, promiseId: promise.id };
     }
     return change;
   }

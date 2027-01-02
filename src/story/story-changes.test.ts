@@ -207,6 +207,19 @@ describe("lasting story changes", () => {
     expect(undone.snapshot.scenes[0].participantIds).toContain("char-lysara");
   });
 
+  it("removes an NPC who moves from the current room to a parent place", () => {
+    const start = startScene(world, "chart-leave", actor, "place-emberhold-hall");
+    start.snapshot.scenes[0].locationId = "place-emberhold-hall";
+    start.snapshot.campaigns[0].locations[actor] = "place-emberhold-hall";
+    start.snapshot.campaigns[0].locations["char-lysara"] = "place-emberhold-hall";
+    start.snapshot.scenes[0].participantIds = [actor, "char-lysara"];
+    const moved = stageChanges(start, "leave-1", actor, createGM(start, start.snapshot.campaigns[0].id, actor).update([
+      { kind: "move", entityId: "char-lysara", locationId: "place-emberhold" },
+    ]));
+    expect(moved.record.snapshot.scenes[0].participantIds).toContain(actor);
+    expect(moved.record.snapshot.scenes[0].participantIds).not.toContain("char-lysara");
+  });
+
   it("keeps authored participants whose stored location is a parent place", () => {
     const start = startScene(world, "chart-room", actor, "place-emberhold-hall");
     start.snapshot.scenes[0].locationId = "place-emberhold-hall";

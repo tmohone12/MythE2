@@ -170,7 +170,8 @@ export function chatCompletionsUrl(baseUrl: string): string {
 }
 
 export function supportsNativeTools(provider: LiveProviderId): boolean {
-  return usesOpenAiApi(provider);
+  return provider === "openai" || provider === "xai" || provider === "openrouter" || provider === "nanogpt"
+    || provider === "compatible" || provider === "anthropic" || provider === "google";
 }
 
 export async function* streamProviderReply(
@@ -217,15 +218,10 @@ export async function collectProviderTurn(
     if (!resolved.model) throw new NarratorError("Pick a model in Settings, or set NARRATOR_MODEL.");
     return collectOpenAiCompatible(chatCompletionsUrl(resolved.baseUrl), resolved.key, resolved.model, messages, tools, onText);
   }
-  let content = "";
-  const stream = provider === "anthropic"
-    ? streamAnthropic(resolved.key, resolved.model, messages)
-    : streamGoogle(resolved.key, resolved.model, messages);
-  for await (const chunk of stream) {
-    content += chunk;
-    onText?.(chunk);
+  if (provider === "anthropic") {
+    return collectAnthropic(resolved.key, resolved.model, messages, tools, onText);
   }
-  return { content, toolCalls: [] };
+  return collectGoogle(resolved.key, resolved.model, messages, tools, onText);
 }
 
 async function* streamOpenAiCompatible(
@@ -334,6 +330,187 @@ async function collectOpenAiCompatible(
     if (reason === "stop" || reason === "tool_calls") finished = true;
   }
   const toolCalls = Array.from(calls.values()).filter((item) => item.name);
+  if ((!content && toolCalls.length === 0) || !finished) throw new NarratorError();
+  return { content, toolCalls };
+}
+
+function sanitizeSchema(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sanitizeSchema);
+  if (!value || typeof value !== "object") return value;
+  const record = { ...(value as Record<string, unknown>) };
+  if (Array.isArray(record.type)) {
+    record.type = record.type.find((item) => item !== "null") ?? "string";
+  }
+  for (const [key, nested] of Object.entries(record)) record[key] = sanitizeSchema(nested);
+  return record;
+}
+
+function nativeToolDefs(tools: unknown[] | undefined): { name: string; description: string; parameters: unknown }[] {
+  if (!tools?.length) return [];
+  return tools.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const fn = (item as { function?: { name?: string; description?: string; parameters?: unknown } }).function;
+    if (!fn?.name) return [];
+    return [{ name: fn.name, description: fn.description ?? "", parameters: sanitizeSchema(fn.parameters ?? { type: "object", properties: {} }) }];
+  });
+}
+
+async function collectAnthropic(
+  key: string,
+  model: string,
+  messages: ChatTurn[],
+  tools: unknown[] | undefined,
+  onText?: (chunk: string) => void,
+): Promise<ProviderTurn> {
+  const system = messages.filter((item) => item.role === "system").map((item) => item.content).join("\n\n");
+  const chat: { role: "user" | "assistant"; content: unknown }[] = [];
+  for (const item of messages.filter((entry) => entry.role !== "system")) {
+    if (item.role === "tool") {
+      chat.push({
+        role: "user",
+        content: [{ type: "tool_result", tool_use_id: item.tool_call_id, content: item.content }],
+      });
+      continue;
+    }
+    if (item.role === "assistant" && item.tool_calls?.length) {
+      chat.push({
+        role: "assistant",
+        content: [
+          ...(item.content ? [{ type: "text", text: item.content }] : []),
+          ...item.tool_calls.map((call) => ({
+            type: "tool_use",
+            id: call.id,
+            name: call.function.name,
+            input: safeJson(call.function.arguments) ?? {},
+          })),
+        ],
+      });
+      continue;
+    }
+    chat.push({ role: item.role === "assistant" ? "assistant" : "user", content: item.content });
+  }
+  const body: Record<string, unknown> = {
+    model,
+    max_tokens: 1200,
+    system,
+    messages: chat,
+    stream: true,
+  };
+  const defs = nativeToolDefs(tools);
+  if (defs.length) {
+    body.tools = defs.map((item) => ({ name: item.name, description: item.description, input_schema: item.parameters }));
+    body.tool_choice = { type: "auto" };
+  }
+  const response = await postJson("https://api.anthropic.com/v1/messages", {
+    "x-api-key": key,
+    "anthropic-version": "2023-06-01",
+    "content-type": "application/json",
+  }, body);
+  let content = "";
+  let finished = false;
+  const calls = new Map<string, { id: string; name: string; arguments: string }>();
+  let currentId = "";
+  for await (const data of readSse(response.body!)) {
+    const parsed = safeJson(data) as {
+      type?: string;
+      index?: number;
+      content_block?: { type?: string; id?: string; name?: string };
+      delta?: { type?: string; text?: string; partial_json?: string; stop_reason?: string };
+    } | null;
+    if (parsed?.type === "message_stop") {
+      finished = true;
+      break;
+    }
+    if (parsed?.type === "error" || parsed?.delta?.stop_reason === "max_tokens") throw new NarratorError();
+    if (parsed?.type === "content_block_start" && parsed.content_block?.type === "tool_use") {
+      currentId = parsed.content_block.id ?? `call-${calls.size}`;
+      calls.set(currentId, { id: currentId, name: parsed.content_block.name ?? "", arguments: "" });
+    }
+    if (parsed?.type === "content_block_delta" && parsed.delta?.text) {
+      content += parsed.delta.text;
+      onText?.(parsed.delta.text);
+    }
+    if (parsed?.type === "content_block_delta" && parsed.delta?.partial_json && currentId) {
+      const current = calls.get(currentId);
+      if (current) current.arguments += parsed.delta.partial_json;
+    }
+  }
+  const toolCalls = Array.from(calls.values()).filter((item) => item.name);
+  if ((!content && toolCalls.length === 0) || !finished) throw new NarratorError();
+  return { content, toolCalls };
+}
+
+async function collectGoogle(
+  key: string,
+  model: string,
+  messages: ChatTurn[],
+  tools: unknown[] | undefined,
+  onText?: (chunk: string) => void,
+): Promise<ProviderTurn> {
+  const system = messages.filter((item) => item.role === "system").map((item) => item.content).join("\n\n");
+  const contents: { role: string; parts: unknown[] }[] = [];
+  for (const item of messages.filter((entry) => entry.role !== "system")) {
+    if (item.role === "tool") {
+      contents.push({
+        role: "user",
+        parts: [{ functionResponse: { name: "tool", response: { result: item.content } } }],
+      });
+      continue;
+    }
+    if (item.role === "assistant" && item.tool_calls?.length) {
+      contents.push({
+        role: "model",
+        parts: item.tool_calls.map((call) => ({
+          functionCall: { name: call.function.name, args: safeJson(call.function.arguments) ?? {} },
+        })),
+      });
+      continue;
+    }
+    contents.push({
+      role: item.role === "assistant" ? "model" : "user",
+      parts: [{ text: item.content }],
+    });
+  }
+  const body: Record<string, unknown> = {
+    systemInstruction: { parts: [{ text: system }] },
+    contents,
+  };
+  const defs = nativeToolDefs(tools);
+  if (defs.length) {
+    body.tools = [{ functionDeclarations: defs.map((item) => ({ name: item.name, description: item.description, parameters: item.parameters })) }];
+    body.toolConfig = { functionCallingConfig: { mode: "AUTO" } };
+  }
+  const response = await postJson(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
+    {
+      "x-goog-api-key": key,
+      "content-type": "application/json",
+    },
+    body,
+  );
+  let content = "";
+  let finished = false;
+  const toolCalls: ToolCall[] = [];
+  for await (const data of readSse(response.body!)) {
+    const parsed = safeJson(data) as {
+      candidates?: { finishReason?: string; content?: { parts?: { text?: string; functionCall?: { name?: string; args?: unknown } }[] } }[];
+    } | null;
+    const parts = parsed?.candidates?.[0]?.content?.parts ?? [];
+    for (const part of parts) {
+      if (part.text) {
+        content += part.text;
+        onText?.(part.text);
+      }
+      if (part.functionCall?.name) {
+        toolCalls.push({
+          id: `call-${toolCalls.length}`,
+          name: part.functionCall.name,
+          arguments: JSON.stringify(part.functionCall.args ?? {}),
+        });
+      }
+    }
+    if (parsed?.candidates?.[0]?.finishReason === "STOP") finished = true;
+  }
   if ((!content && toolCalls.length === 0) || !finished) throw new NarratorError();
   return { content, toolCalls };
 }

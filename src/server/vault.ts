@@ -1,4 +1,6 @@
 import { restoreScene } from "@/story/journal";
+import { buildArchive } from "@/story/archive";
+import { promiseIsOverdue } from "@/engine/story-changes";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { withVault, type VaultTx } from "@/storage/transaction";
@@ -220,5 +222,51 @@ export function view({scene, revision, overlay, initial}: Campaign, world?: impo
     changes: latest ? chipsFromEntry(latest, restored.snapshot, story.character_id, story.id) : [],
     storyLog: storyLogFromJournal(journal, restored.snapshot, story.character_id, story.id),
     playRecords: playRecordsFromSnapshot(restored.snapshot, story.id),
+    journalView: journalViewFromCampaign(restored.snapshot, journal, scene.messages, story.id, story.character_id),
+  };
+}
+
+function journalViewFromCampaign(
+  snapshot: import("@/engine/types").EngineSnapshot,
+  journal: import("@/story/journal").JournalEntry[],
+  messages: import("@/storage/types").StoryMessage[],
+  storyId: string,
+  actorId: string,
+) {
+  const campaign = snapshot.campaigns[0];
+  const nameOf = (id: string) => snapshot.entities.find((item) => item.id === id)?.name ?? "someone";
+  let chapters: { number: number; title: string; synopsis: string; summary: string }[] = [];
+  let arcSummary = "";
+  try {
+    const archive = buildArchive(storyId, actorId, journal, messages);
+    chapters = archive.layered.chapters.map((chapter) => ({
+      number: chapter.number,
+      title: chapter.title,
+      synopsis: chapter.synopsis,
+      summary: chapter.summary,
+    }));
+    arcSummary = archive.layered.arcSummary;
+  } catch {
+    chapters = [];
+  }
+  return {
+    threads: (campaign?.threads ?? []).map((thread) => ({
+      id: thread.id,
+      title: thread.title,
+      kind: thread.kind,
+      status: thread.status,
+      summary: thread.summary,
+    })),
+    promises: (campaign?.promises ?? []).map((promise) => ({
+      id: promise.id,
+      from: nameOf(promise.fromId),
+      to: nameOf(promise.toId),
+      what: promise.what,
+      due: promise.dueLabel || (promise.dueDay ? `Day ${promise.dueDay}` : ""),
+      status: promise.status,
+      overdue: promiseIsOverdue(promise, campaign?.calendarDay ?? 1),
+    })),
+    chapters,
+    arcSummary,
   };
 }
