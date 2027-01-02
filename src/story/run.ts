@@ -19,6 +19,7 @@ import {
   envModel,
   fillKeys,
   liveTarget,
+  logNarratorFailure,
   mergeKeys,
   NarratorError,
   resolveProvider,
@@ -86,10 +87,31 @@ interface SceneInput extends NarratorTurnInput {
   queryVector?: number[];
 }
 
+interface RunLog {
+  model?: string;
+  toolRound: number;
+}
+
 export async function runScene(
   input: SceneInput,
   generate?: Generate,
   onText?: (chunk: string) => void,
+) {
+  const started = Date.now();
+  const log: RunLog = { model: input.model, toolRound: 0 };
+  try {
+    return await runSceneOnce(input, generate, onText, log);
+  } catch (error) {
+    logNarratorFailure(error, log.model, Date.now() - started, log.toolRound);
+    throw error;
+  }
+}
+
+async function runSceneOnce(
+  input: SceneInput,
+  generate: Generate | undefined,
+  onText: ((chunk: string) => void) | undefined,
+  log: RunLog,
 ) {
   const started = Date.now();
   const { world, storyId, replyId, journal, kind } = input;
@@ -219,6 +241,7 @@ export async function runScene(
       mentionedText: `${action} ${input.history.map((item) => item.content).join(" ")}`,
     });
     model = generate ? "injected" : target?.model ?? "standin";
+    log.model = model;
     const reply = await askGM(messages, generate ?? (async (chat, onDelta) => {
       if (!target) throw new NarratorError();
       const turn = await collectProviderTurn(
@@ -228,7 +251,7 @@ export async function runScene(
       );
       if (turn.content.length > 8000) throw new NarratorError("Narration too long to save.");
       return turn;
-    }), dispatch.invoke, onText);
+    }), dispatch.invoke, onText, (round) => { log.toolRound = round; });
     tools.push(...dispatch.calls);
     for (const id of dispatch.sources) sources.add(id);
     omitted += dispatch.omitted;
@@ -240,7 +263,7 @@ export async function runScene(
     content = reply.content;
     calls = reply.calls;
   }
-  if (!content.trim()) throw new NarratorError();
+  if (!content.trim()) throw new NarratorError(undefined, "empty_narration");
   locationId = record.snapshot.scenes[0].locationId;
   entry.receipt = { version: "scene-5", model: generate ? "injected" : model, calls,
     elapsedMs: Date.now() - started, sources: [...sources], omitted, omittedDetails, historyIds,

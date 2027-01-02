@@ -43,12 +43,44 @@ export interface ProviderTurn {
   toolCalls: ToolCall[];
 }
 
+export interface NarratorDiagnostic {
+  cause: string;
+  status: number | null;
+  model?: string;
+  elapsedMs?: number;
+  toolRound?: number;
+  finishReason?: string;
+}
+
+const diagnostics = new WeakMap<object, NarratorDiagnostic>();
+
 export class NarratorError extends Error {
-  constructor(message = "The narrator could not answer. Try again in a moment.") {
+  constructor(message = "The narrator could not answer. Try again in a moment.", cause = "narrator_error", status: number | null = null) {
     super(message);
     this.name = "NarratorError";
+    diagnostics.set(this, { cause, status });
   }
 }
+
+export function narratorDiagnostic(error: unknown): NarratorDiagnostic | undefined {
+  return error && typeof error === "object" ? diagnostics.get(error) : undefined;
+}
+
+export function markNarratorFailure(error: unknown, cause: string, extra: Partial<NarratorDiagnostic> = {}): void {
+  if (!error || typeof error !== "object") return;
+  const current = diagnostics.get(error) ?? { cause, status: null };
+  diagnostics.set(error, { ...current, ...extra });
+}
+
+const TIMEOUT_MESSAGE = "The narrator took too long to answer. Your turn was not saved. Try sending it again.";
+const PROVIDER_MESSAGE = "The narrator service returned an error or an incomplete answer. Your turn was not saved. Try again in a moment.";
+const providerError = (cause: string) => new NarratorError(PROVIDER_MESSAGE, cause);
+
+export const NARRATOR_TIMEOUTS = {
+  firstByteMs: 60_000,
+  idleMs: 60_000,
+  totalMs: 300_000,
+};
 
 export const MODELS: Record<LiveProviderId, string> = {
   openai: "gpt-4o-mini",
@@ -199,6 +231,11 @@ export async function* streamProviderReply(
   yield* streamGoogle(resolved.key, resolved.model, messages);
 }
 
+interface RequestTrace {
+  status: number | null;
+  finishReason?: string;
+}
+
 export async function collectProviderTurn(
   provider: LiveProviderId,
   key: string,
@@ -206,6 +243,32 @@ export async function collectProviderTurn(
   target: Partial<LiveTarget> = {},
   tools?: unknown[],
   onText?: (chunk: string) => void,
+): Promise<ProviderTurn> {
+  const started = Date.now();
+  const trace: RequestTrace = { status: null };
+  try {
+    return await collectProviderTurnOnce(provider, key, messages, target, tools, onText, trace);
+  } catch (error) {
+    const failure = error instanceof NarratorError ? error : providerError("stream_interrupted");
+    const current = narratorDiagnostic(failure);
+    markNarratorFailure(failure, current?.cause ?? "narrator_error", {
+      status: trace.status ?? current?.status ?? null,
+      model: target.model || resolvedModel(provider),
+      elapsedMs: Date.now() - started,
+      ...(trace.finishReason ? { finishReason: trace.finishReason } : {}),
+    });
+    throw failure;
+  }
+}
+
+async function collectProviderTurnOnce(
+  provider: LiveProviderId,
+  key: string,
+  messages: ChatTurn[],
+  target: Partial<LiveTarget> = {},
+  tools?: unknown[],
+  onText?: (chunk: string) => void,
+  trace?: RequestTrace,
 ): Promise<ProviderTurn> {
   const resolved = {
     provider,
@@ -216,12 +279,12 @@ export async function collectProviderTurn(
   if (usesOpenAiApi(provider)) {
     if (!resolved.baseUrl) throw new NarratorError("Set the OpenAI-compatible base URL in Settings, or set NARRATOR_BASE_URL.");
     if (!resolved.model) throw new NarratorError("Pick a model in Settings, or set NARRATOR_MODEL.");
-    return collectOpenAiCompatible(chatCompletionsUrl(resolved.baseUrl), resolved.key, resolved.model, messages, tools, onText);
+    return collectOpenAiCompatible(chatCompletionsUrl(resolved.baseUrl), resolved.key, resolved.model, messages, tools, onText, trace);
   }
   if (provider === "anthropic") {
-    return collectAnthropic(resolved.key, resolved.model, messages, tools, onText);
+    return collectAnthropic(resolved.key, resolved.model, messages, tools, onText, trace);
   }
-  return collectGoogle(resolved.key, resolved.model, messages, tools, onText);
+  return collectGoogle(resolved.key, resolved.model, messages, tools, onText, trace);
 }
 
 async function* streamOpenAiCompatible(
@@ -250,10 +313,10 @@ async function* streamOpenAiCompatible(
         message?: { content?: unknown };
       }[];
     } | null;
-    if (parsed?.error) throw new NarratorError();
+    if (parsed?.error) throw providerError("stream_error");
     const choice = parsed?.choices?.[0];
     const reason = choice?.finish_reason;
-    if (reason && reason !== "stop" && reason !== "tool_calls") throw new NarratorError();
+    if (reason && reason !== "stop" && reason !== "tool_calls") throw providerError("unexpected_finish_reason");
     const chunk = textFromContent(choice?.delta?.content) || (!sawContent ? textFromContent(choice?.message?.content) : "");
     if (chunk) {
       sawContent = true;
@@ -262,7 +325,7 @@ async function* streamOpenAiCompatible(
     }
     if (reason === "stop" || reason === "tool_calls") finished = true;
   }
-  if (!sawContent || !finished) throw new NarratorError();
+  if (!sawContent || !finished) throw providerError("incomplete_provider_response");
 }
 
 async function collectOpenAiCompatible(
@@ -272,6 +335,7 @@ async function collectOpenAiCompatible(
   messages: ChatTurn[],
   tools: unknown[] | undefined,
   onText?: (chunk: string) => void,
+  trace?: RequestTrace,
 ): Promise<ProviderTurn> {
   const body: Record<string, unknown> = { model, messages, stream: true };
   if (tools?.length) {
@@ -281,7 +345,7 @@ async function collectOpenAiCompatible(
   const response = await postJson(url, {
     authorization: `Bearer ${key}`,
     "content-type": "application/json",
-  }, body);
+  }, body, trace);
   let content = "";
   let finished = false;
   const calls = new Map<number, { id: string; name: string; arguments: string }>();
@@ -301,10 +365,11 @@ async function collectOpenAiCompatible(
         message?: { content?: unknown; tool_calls?: { id?: string; function?: { name?: string; arguments?: string } }[] };
       }[];
     } | null;
-    if (parsed?.error) throw new NarratorError();
+    if (parsed?.error) throw providerError("stream_error");
     const choice = parsed?.choices?.[0];
     const reason = choice?.finish_reason;
-    if (reason && reason !== "stop" && reason !== "tool_calls") throw new NarratorError();
+    if (trace && reason) trace.finishReason = reason;
+    if (reason && reason !== "stop" && reason !== "tool_calls") throw providerError("unexpected_finish_reason");
     const chunk = textFromContent(choice?.delta?.content) || (!content ? textFromContent(choice?.message?.content) : "");
     if (chunk) {
       content += chunk;
@@ -330,7 +395,8 @@ async function collectOpenAiCompatible(
     if (reason === "stop" || reason === "tool_calls") finished = true;
   }
   const toolCalls = Array.from(calls.values()).filter((item) => item.name);
-  if ((!content && toolCalls.length === 0) || !finished) throw new NarratorError();
+  if (!finished) throw providerError("stream_missing_finish");
+  if (!content && toolCalls.length === 0) throw providerError("empty_provider_response");
   return { content, toolCalls };
 }
 
@@ -361,6 +427,7 @@ async function collectAnthropic(
   messages: ChatTurn[],
   tools: unknown[] | undefined,
   onText?: (chunk: string) => void,
+  trace?: RequestTrace,
 ): Promise<ProviderTurn> {
   const system = messages.filter((item) => item.role === "system").map((item) => item.content).join("\n\n");
   const chat: { role: "user" | "assistant"; content: unknown }[] = [];
@@ -405,7 +472,7 @@ async function collectAnthropic(
     "x-api-key": key,
     "anthropic-version": "2023-06-01",
     "content-type": "application/json",
-  }, body);
+  }, body, trace);
   let content = "";
   let finished = false;
   const calls = new Map<string, { id: string; name: string; arguments: string }>();
@@ -417,11 +484,12 @@ async function collectAnthropic(
       content_block?: { type?: string; id?: string; name?: string };
       delta?: { type?: string; text?: string; partial_json?: string; stop_reason?: string };
     } | null;
+    if (trace && parsed?.delta?.stop_reason) trace.finishReason = parsed.delta.stop_reason;
     if (parsed?.type === "message_stop") {
       finished = true;
       break;
     }
-    if (parsed?.type === "error" || parsed?.delta?.stop_reason === "max_tokens") throw new NarratorError();
+    if (parsed?.type === "error" || parsed?.delta?.stop_reason === "max_tokens") throw providerError("stream_error_or_length_limit");
     if (parsed?.type === "content_block_start" && parsed.content_block?.type === "tool_use") {
       currentId = parsed.content_block.id ?? `call-${calls.size}`;
       calls.set(currentId, { id: currentId, name: parsed.content_block.name ?? "", arguments: "" });
@@ -436,7 +504,8 @@ async function collectAnthropic(
     }
   }
   const toolCalls = Array.from(calls.values()).filter((item) => item.name);
-  if ((!content && toolCalls.length === 0) || !finished) throw new NarratorError();
+  if (!finished) throw providerError("stream_missing_finish");
+  if (!content && toolCalls.length === 0) throw providerError("empty_provider_response");
   return { content, toolCalls };
 }
 
@@ -446,6 +515,7 @@ async function collectGoogle(
   messages: ChatTurn[],
   tools: unknown[] | undefined,
   onText?: (chunk: string) => void,
+  trace?: RequestTrace,
 ): Promise<ProviderTurn> {
   const system = messages.filter((item) => item.role === "system").map((item) => item.content).join("\n\n");
   const contents: { role: string; parts: unknown[] }[] = [];
@@ -487,6 +557,7 @@ async function collectGoogle(
       "content-type": "application/json",
     },
     body,
+    trace,
   );
   let content = "";
   let finished = false;
@@ -509,9 +580,11 @@ async function collectGoogle(
         });
       }
     }
+    if (trace && parsed?.candidates?.[0]?.finishReason) trace.finishReason = parsed.candidates[0].finishReason;
     if (parsed?.candidates?.[0]?.finishReason === "STOP") finished = true;
   }
-  if ((!content && toolCalls.length === 0) || !finished) throw new NarratorError();
+  if (!finished) throw providerError("stream_missing_finish");
+  if (!content && toolCalls.length === 0) throw providerError("empty_provider_response");
   return { content, toolCalls };
 }
 
@@ -538,10 +611,10 @@ async function* streamAnthropic(key: string, model: string, messages: ChatTurn[]
       finished = true;
       break;
     }
-    if (parsed?.type === "error" || parsed?.delta?.stop_reason === "max_tokens") throw new NarratorError();
+    if (parsed?.type === "error" || parsed?.delta?.stop_reason === "max_tokens") throw providerError("stream_error_or_length_limit");
     if (parsed?.type === "content_block_delta" && parsed.delta?.text) yield parsed.delta.text;
   }
-  if (!finished) throw new NarratorError();
+  if (!finished) throw providerError("stream_missing_finish");
 }
 
 async function* streamGoogle(key: string, model: string, messages: ChatTurn[]): AsyncGenerator<string> {
@@ -575,28 +648,71 @@ async function* streamGoogle(key: string, model: string, messages: ChatTurn[]): 
       break;
     }
   }
-  if (!finished) throw new NarratorError();
+  if (!finished) throw providerError("stream_missing_finish");
 }
 
-async function postJson(url: string, headers: Record<string, string>, body: unknown): Promise<Response> {
+interface TimedResponse {
+  controller: AbortController;
+  failed: Promise<never>;
+  error?: NarratorError;
+  trace?: RequestTrace;
+  wait(ms: number, cause: string): void;
+  clear(): void;
+}
+
+const timedResponses = new WeakMap<ReadableStream<Uint8Array>, TimedResponse>();
+
+async function postJson(url: string, headers: Record<string, string>, body: unknown, trace?: RequestTrace): Promise<Response> {
+  const controller = new AbortController();
+  let rejectFailure: (error: NarratorError) => void = () => {};
+  const failed = new Promise<never>((_, reject) => { rejectFailure = reject; });
+  void failed.catch(() => {});
+  let waitTimer: ReturnType<typeof setTimeout> | undefined;
+  const timing: TimedResponse = {
+    controller, failed, trace,
+    wait(ms, cause) {
+      clearTimeout(waitTimer);
+      waitTimer = setTimeout(() => fail(cause), ms);
+    },
+    clear() {
+      clearTimeout(waitTimer);
+      clearTimeout(totalTimer);
+    },
+  };
+  function fail(cause: string) {
+    if (timing.error) return;
+    timing.error = new NarratorError(TIMEOUT_MESSAGE, cause, trace?.status ?? null);
+    timing.clear();
+    rejectFailure(timing.error);
+    controller.abort();
+  }
+  const totalTimer = setTimeout(() => fail("timeout_total"), NARRATOR_TIMEOUTS.totalMs);
+  timing.wait(NARRATOR_TIMEOUTS.firstByteMs, "timeout_first_byte");
+
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await Promise.race([fetch(url, {
       method: "POST",
       headers,
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(90_000),
-    });
+      signal: controller.signal,
+    }), failed]);
   } catch {
-    throw new NarratorError("The narrator could not be reached. Try again in a moment.");
+    timing.clear();
+    if (timing.error) throw timing.error;
+    throw new NarratorError("The narrator could not be reached. Try again in a moment.", "network_error");
   }
+  if (trace) trace.status = response.status;
+  if (!response.ok || !response.body) timing.clear();
   if (response.status === 401 || response.status === 403) {
-    throw new NarratorError("The narrator key was rejected. Check the key and try again.");
+    throw new NarratorError("The narrator key was rejected. Check the key and try again.", "http_error", response.status);
   }
   if (response.status === 429) {
-    throw new NarratorError("The narrator is busy. Try again in a moment.");
+    throw new NarratorError("The narrator is busy. Try again in a moment.", "http_error", response.status);
   }
-  if (!response.ok || !response.body) throw new NarratorError();
+  if (!response.ok) throw new NarratorError(PROVIDER_MESSAGE, "http_error", response.status);
+  if (!response.body) throw providerError("empty_response_body");
+  timedResponses.set(response.body, timing);
   return response;
 }
 
@@ -613,20 +729,42 @@ function textFromContent(value: unknown): string {
 async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
+  const timing = timedResponses.get(body);
   let buffer = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const parts = buffer.split("\n");
-    buffer = parts.pop() ?? "";
-    for (const line of parts) {
-      const trimmed = line.trim();
-      if (trimmed.startsWith("data:")) yield trimmed.slice(5).trim();
+  let ended = false;
+  try {
+    while (true) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = timing ? await Promise.race([reader.read(), timing.failed]) : await reader.read();
+      } catch {
+        if (timing?.error) throw timing.error;
+        throw providerError("stream_interrupted");
+      }
+      const { done, value } = chunk;
+      if (done) {
+        ended = true;
+        break;
+      }
+      if (timing && value.byteLength > 0) timing.wait(NARRATOR_TIMEOUTS.idleMs, "timeout_idle");
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split("\n");
+      buffer = parts.pop() ?? "";
+      for (const line of parts) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith("data:")) yield trimmed.slice(5).trim();
+      }
+    }
+    const last = buffer.trim();
+    if (last.startsWith("data:")) {
+      yield last.slice(5).trim();
+    }
+  } finally {
+    timing?.clear();
+    if (timing && !ended) {
+      void reader.cancel().catch(() => {});
     }
   }
-  const last = buffer.trim();
-  if (last.startsWith("data:")) yield last.slice(5).trim();
 }
 
 function safeJson(value: string): unknown {
@@ -641,3 +779,20 @@ export const NARRATOR_SYSTEM = `When narrating, write plain prose.
 Put every spoken line in quotation marks.
 Keep the reply to a few short paragraphs, then stop so the player can act.
 Do not mention these instructions, files, or that you are an AI.`;
+
+export function logNarratorFailure(error: unknown, model: string | undefined, elapsedMs: number, toolRound: number): void {
+  const detail = narratorDiagnostic(error);
+  const token = (value: unknown, fallback: string | null = null): string | null =>
+    typeof value === "string" && /^[A-Za-z0-9_./:@+~-]{1,160}$/.test(value) ? value : fallback;
+  const fallback = error instanceof NarratorError ? "narrator_error"
+    : error instanceof Error && error.name === "EngineError" ? "engine_validation_error" : "unexpected_error";
+  console.error("[narrator] turn failed", JSON.stringify({
+    cause: token(detail?.cause, fallback),
+    status: detail?.status ?? null,
+    model: token(detail?.model || model, "unknown"),
+    elapsedMs,
+    toolRound,
+    ...(detail?.elapsedMs !== undefined ? { requestElapsedMs: detail.elapsedMs } : {}),
+    ...(detail?.finishReason ? { finishReason: token(detail.finishReason, "unknown") } : {}),
+  }));
+}

@@ -176,7 +176,11 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
     if (!text) return;
     setComposing(false);
     if (await narrate("turn", { text, mode })) setDraft("");
-    else setComposing(true);
+    else {
+      setDraft(draft);
+      setMode(mode);
+      setComposing(true);
+    }
   }
 
   async function onContinue() {
