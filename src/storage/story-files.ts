@@ -3,7 +3,7 @@ import { buildArchive } from "@/story/archive";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { startScene, type InitialState, restoreScene, type JournalEntry } from "@/story/journal";
-import { changeLabel, changeTarget, type PlayRecordOverlay } from "@/engine/story-changes";
+import { changeLabel, changeTarget, STORY_CHANGE_CAPS, type PlayRecordOverlay } from "@/engine/story-changes";
 import type { ChangeChip, PlayRecordView, StoryLogTurn } from "./types";
 import { isActionMode } from "@/story/actions";
 import { decideSceneWrite, journalForScene, lastMessageId, sameMessages, sameStoryCore, sameJournal, SceneConflictError } from "./scene";
@@ -213,7 +213,13 @@ export async function saveSceneFiles(tx: StoryIO, world: World, story: StoryReco
       (event.kind === "move" && event.payload.entityId === actor.id) ||
       event.kind === "transfer" ||
       event.kind === "advance_calendar");
-    if (mechanical.length) {
+    const storyMovement = !!action && action.role === "player" && action.action_mode === "story"
+      && messages.length === old.length + 2
+      && mechanical.length <= STORY_CHANGE_CAPS.move
+      && mechanical.every(event => event.kind === "move" && event.payload.entityId === actor.id)
+      && (last.receipt?.tools ?? []).some(tool => tool === "move_character" || tool === "update");
+    // In Story mode the player can direct their character to another place.
+    if (mechanical.length && !storyMovement) {
       if (!action || action.role !== "player" || action.action_mode !== "do" || messages.length !== old.length + 2) throw new SceneConflictError();
       const before = restoreScene(world, story.id, actor.id, last.origin, earlier, initial, overlay);
       const gm = createGM(before, campaign.id, actor.id);
