@@ -107,6 +107,21 @@ export function validateSnapshot(snapshot: EngineSnapshot): void {
     for (const createdId of campaign.createdIds ?? []) {
       if (!entityById(snapshot, createdId)) throw new EngineError("A narrator-created record is missing.");
     }
+    for (const thread of campaign.threads ?? []) {
+      if (!thread.id.trim() || !thread.title.trim()) throw new EngineError("A thread needs a stable id and title.");
+      for (const characterId of thread.characterIds) {
+        if (!entityById(snapshot, characterId)) throw new EngineError("A thread points at a missing character.");
+      }
+      if (thread.placeId && entityById(snapshot, thread.placeId)?.typeId !== "type-place") {
+        throw new EngineError("A thread points at a missing place.");
+      }
+    }
+    for (const promise of campaign.promises ?? []) {
+      if (!promise.id.trim() || !promise.what.trim()) throw new EngineError("A promise needs a stable id and text.");
+      if (!entityById(snapshot, promise.fromId) || !entityById(snapshot, promise.toId)) {
+        throw new EngineError("A promise points at a missing character.");
+      }
+    }
     for (const [owner, items] of Object.entries(campaign.heldItems ?? {})) {
       if (!entityById(snapshot, owner) || !Array.isArray(items)) throw new EngineError("Held items belong to a missing character.");
       for (const item of items) {

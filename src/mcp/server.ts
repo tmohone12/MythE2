@@ -308,6 +308,8 @@ export function createAuthoringServer(vaultPath = resolveVaultPath(), pathRoot =
           locations: campaign.locations,
           heldItems: campaign.heldItems ?? {},
           createdIds: campaign.createdIds ?? [],
+          threads: campaign.threads ?? [],
+          promises: campaign.promises ?? [],
         };
       });
     }),

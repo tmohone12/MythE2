@@ -85,6 +85,8 @@ function sampleCampaign(world: World): CampaignState {
     bonds: [],
     createdIds: [],
     heldItems: {},
+    threads: [],
+    promises: [],
   };
 }
 

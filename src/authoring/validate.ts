@@ -198,6 +198,40 @@ function checkManifest(world: World, story: unknown, issues: SpecIssue[]): story
     });
   }
   checkKnowledge(world, start.knowledge, issues);
+  if (start.threads !== undefined) {
+    if (!Array.isArray(start.threads)) {
+      issues.push(issue("story.start.threads", "threads must be a list.", "Omit threads, or list opening quests, mysteries, and goals."));
+    } else {
+      start.threads.forEach((thread, index) => {
+        const path = `story.start.threads[${index}]`;
+        if (!isRecord(thread)) {
+          issues.push(issue(path, "Each thread must be an object.", "Use id, title, kind, and summary."));
+          return;
+        }
+        checkId(`${path}.id`, thread.id, issues);
+        if (typeof thread.title !== "string" || !thread.title.trim()) issues.push(issue(`${path}.title`, "A thread needs a title.", "Name the quest, mystery, or goal."));
+        if (!["quest", "mystery", "goal", "other"].includes(String(thread.kind))) issues.push(issue(`${path}.kind`, "Unknown thread kind.", "Use quest, mystery, goal, or other."));
+        if (typeof thread.summary !== "string" || !thread.summary.trim()) issues.push(issue(`${path}.summary`, "A thread needs a summary.", "Write what the thread is about."));
+      });
+    }
+  }
+  if (start.promises !== undefined) {
+    if (!Array.isArray(start.promises)) {
+      issues.push(issue("story.start.promises", "promises must be a list.", "Omit promises, or list opening agreements."));
+    } else {
+      start.promises.forEach((promise, index) => {
+        const path = `story.start.promises[${index}]`;
+        if (!isRecord(promise)) {
+          issues.push(issue(path, "Each promise must be an object.", "Use id, fromId, toId, and what."));
+          return;
+        }
+        checkId(`${path}.id`, promise.id, issues);
+        if (typeof promise.fromId !== "string" || !getFile(world, promise.fromId)) issues.push(issue(`${path}.fromId`, "A promise needs a real character who promised.", "Use an existing character id."));
+        if (typeof promise.toId !== "string" || !getFile(world, promise.toId)) issues.push(issue(`${path}.toId`, "A promise needs a real character who received it.", "Use an existing character id."));
+        if (typeof promise.what !== "string" || !promise.what.trim()) issues.push(issue(`${path}.what`, "A promise needs what was promised.", "Write the agreement."));
+      });
+    }
+  }
   return issues.every((item) => !item.path.startsWith("story"));
 }
 

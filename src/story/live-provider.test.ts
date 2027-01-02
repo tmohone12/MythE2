@@ -88,6 +88,7 @@ it("lets the live narrator take a tool round before narrating", async () => {
 it("uses native tool calls for OpenAI-compatible providers and never streams the tool JSON", async () => {
   mockCompatible((body) => {
     expect(Array.isArray((body as { tools?: unknown[] }).tools)).toBe(true);
+    expect((body as { tool_choice?: string }).tool_choice).toBe("auto");
     const last = body.messages.at(-1);
     if (last?.role === "tool") return sse(["Lysara keeps the promise to herself."]);
     return new Response([
@@ -102,6 +103,17 @@ it("uses native tool calls for OpenAI-compatible providers and never streams the
   expect(streamed.join("")).toBe(result.content);
   expect(streamed.join("")).not.toContain("tool");
   expect(result.entry.receipt?.tools).toContain("find");
+});
+
+it("saves prose when a live model returns no tool calls", async () => {
+  mockCompatible((body) => {
+    expect(Array.isArray((body as { tools?: unknown[] }).tools)).toBe(true);
+    expect((body as { tool_choice?: string }).tool_choice).toBe("auto");
+    return sse(["A stranger waits by the door and says nothing of tools."]);
+  });
+  const result = await runScene({ ...scene, kind: "turn", mode: "do", playerText: "I look around" });
+  expect(result.content).toContain("A stranger waits");
+  expect(result.entry.events.filter((event) => event.kind === "create_character")).toEqual([]);
 });
 
 it("does not save a failed live turn and does not apply a retry twice", async () => {

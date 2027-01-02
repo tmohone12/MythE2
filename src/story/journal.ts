@@ -261,7 +261,9 @@ export function restoreScene(world: World, storyId: string, actor: string, place
       const clockOk = (event.kind === "set_faction_state" || event.kind === "world_event" ||
             event.kind === "record_sim_tick" || event.kind === "set_knowledge") &&
             events.some((item) => item.kind === "advance_calendar");
-      const storyOk = isNarratorStoryChange(p as unknown as ProposedChange, actor) || event.kind === "set_knowledge";
+      const storyOk = isNarratorStoryChange(p as unknown as ProposedChange, actor) || event.kind === "set_knowledge"
+        || event.kind === "open_thread" || event.kind === "update_thread" || event.kind === "resolve_thread"
+        || event.kind === "record_promise" || event.kind === "resolve_promise";
       if (!(playerOk || clockOk || personaOk || storyOk)) throw invalid();
       record.snapshot = replayEvents(record.snapshot, [event]);
       record.events.push(event);

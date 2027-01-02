@@ -16,7 +16,7 @@ Open [http://localhost:3000](http://localhost:3000). The sample world loads on i
 Run on local Linux storage with `flock` available. The server owns `.mythe2/` in its working directory; set `MYTHE2_DATA_DIR` to an absolute private path for deployment. No previous data is imported. See `deploy/vps/README.md`.
 
 - `world/world.json` holds typed records and stable references; prose lives in Markdown. `world/changes.jsonl` records builder changes.
-- `gm/instructions.md` is read each turn. `private/narrator.json` may contain plaintext secrets. Never publish the vault.
+- `gm/instructions.md` holds the owner's style and tone. The engine always adds its core GM rules on top. `private/narrator.json` may contain plaintext secrets. Never publish the vault.
 - `stories/<id>/initial.json` pins starting state. `turns.jsonl` holds commands and events, `state.json` the current projection, and `chapters/<reply-id>.md` the narration. Retry and Undo preserve earlier records.
 - Stop the server before external edits and backups. Copy the entire directory including hidden files. Do not manually edit generated state or logs.
 
@@ -29,6 +29,8 @@ Set `IMAGE_PROVIDER`, `IMAGE_MODEL`, and either `IMAGE_API_KEY` or the existing 
 ## Narrator keys
 
 Add an OpenAI, xAI, OpenRouter, NanoGPT, OpenAI-compatible, Anthropic, or Google key in the builder under Settings, or set the matching environment values. For a server, set `NARRATOR_PROVIDER`, the key, and `NARRATOR_MODEL`. OpenRouter uses `https://openrouter.ai/api/v1`. NanoGPT uses `https://api.nano-gpt.com/api/v1`. A server that still sets `NARRATOR_PROVIDER=compatible` with an OpenRouter base URL keeps working and appears as OpenRouter in Settings. Other OpenAI-compatible services need a base URL and key. Settings can list live models from the provider. Keys are never shown back to the browser. Players never see model names. With no key, the stand-in tells the story.
+
+Every live provider path sends the GM tools with tool choice auto. If a model returns no tool calls, the turn still saves as prose. Prefer a tool-capable model such as GPT-4o mini, Claude Sonnet, Gemini Flash, or Grok when new characters, threads, or promises must be saved. Some flash models may narrate a stranger without calling a tool.
 
 ## Build a story with an agent or the CLI
 

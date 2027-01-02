@@ -30,6 +30,8 @@ A story package is one JSON object:
 
 When a campaign starts, `story.start.knowledge` becomes campaign `KnowledgeRecord`s. The engine adds `campaignId`. Belief stays distinct from truth: `believedTrue` may be false.
 
+Optional `story.start.threads` and `story.start.promises` seed the playthrough. Older packages may omit both. A thread has `id`, `title`, `kind` (`quest`, `mystery`, `goal`, or `other`), `summary`, and optional `characterIds` and `placeId`. A promise has `id`, `fromId`, `toId`, `what`, and optional `dueLabel` and `dueDay`.
+
 ## Layers
 
 - **World:** permanent lore in `world`.
@@ -184,6 +186,8 @@ Older packages may omit `artDirection`. The engine then uses `painted-classic`.
 ## Narrator instructions
 
 `narratorInstructions` is required, non-empty, and at most 32,000 characters. It is stored at `gm/instructions.md`.
+
+Play always prepends the engine's core GM rules: lasting changes go through tools, race and culture stay blank unless the story established them, and threads and promises are recorded as tools. The saved narrator instructions are the owner's style and tone. Older vaults that stored the full default instructions still work.
 
 ## Validation
 

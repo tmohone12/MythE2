@@ -937,6 +937,41 @@ button.button.primary {
   margin-bottom: 18px;
 }
 
+.journal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.journal-tabs .mode-chip {
+  min-height: 44px;
+  min-width: 88px;
+  padding: 10px 16px;
+}
+
+.journal-list {
+  display: grid;
+  gap: 12px;
+}
+
+.journal-card {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg-card);
+}
+
+.journal-card h3 {
+  margin: 8px 0 6px;
+  font-size: 1rem;
+}
+
+.journal-arc {
+  margin-bottom: 16px;
+  color: var(--muted);
+}
+
 .menu-panel button.menu-link {
   display: block;
   width: 100%;

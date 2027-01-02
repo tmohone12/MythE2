@@ -78,6 +78,8 @@ function canonicalPackage(pkg: StoryPackage): StoryPackage {
         ...pkg.story.start,
         participantIds: [...pkg.story.start.participantIds].sort(),
         knowledge: [...pkg.story.start.knowledge].sort((a, b) => a.id.localeCompare(b.id)),
+        threads: [...(pkg.story.start.threads ?? [])].sort((a, b) => a.id.localeCompare(b.id)),
+        promises: [...(pkg.story.start.promises ?? [])].sort((a, b) => a.id.localeCompare(b.id)),
       },
       rules: {
         principles: [...pkg.story.rules.principles].sort((a, b) => a.id.localeCompare(b.id)),
@@ -411,6 +413,27 @@ export function authoredInitial(world: World, storyId: string, characterId: stri
     scene.timeLabel = manifest.start.timeLabel;
     scene.participantIds = [...manifest.start.participantIds];
   }
+  campaign.threads = (manifest.start.threads ?? []).map((thread) => ({
+    id: thread.id,
+    title: thread.title,
+    kind: thread.kind,
+    status: "open" as const,
+    summary: thread.summary,
+    characterIds: thread.characterIds ?? [],
+    placeId: thread.placeId ?? null,
+    openedTurnId: "start",
+    updatedTurnId: "start",
+  }));
+  campaign.promises = (manifest.start.promises ?? []).map((promise) => ({
+    id: promise.id,
+    fromId: promise.fromId,
+    toId: promise.toId,
+    what: promise.what,
+    dueLabel: promise.dueLabel ?? "",
+    dueDay: promise.dueDay ?? null,
+    status: "open" as const,
+    recordedTurnId: "start",
+  }));
   return {
     campaign,
     scene,

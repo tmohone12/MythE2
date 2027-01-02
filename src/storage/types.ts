@@ -59,6 +59,31 @@ export interface PlayRecordView {
   values: Record<string, string | number | string[] | null>;
 }
 
+export interface JournalThreadView {
+  id: string;
+  title: string;
+  kind: string;
+  status: string;
+  summary: string;
+}
+
+export interface JournalPromiseView {
+  id: string;
+  from: string;
+  to: string;
+  what: string;
+  due: string;
+  status: string;
+  overdue: boolean;
+}
+
+export interface JournalChapterView {
+  number: number;
+  title: string;
+  synopsis: string;
+  summary: string;
+}
+
 export interface SceneView {
   story: Omit<StoryRecord, "journal">;
   revision: number;
@@ -67,6 +92,12 @@ export interface SceneView {
   changes?: ChangeChip[];
   storyLog?: StoryLogTurn[];
   playRecords?: PlayRecordView[];
+  journalView?: {
+    threads: JournalThreadView[];
+    promises: JournalPromiseView[];
+    chapters: JournalChapterView[];
+    arcSummary: string;
+  };
 }
 
 export const EMPTY_KEYS: NarratorKeys = {

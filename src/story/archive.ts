@@ -1,5 +1,6 @@
 import type { StoryMessage } from "@/storage/types";
 import type { JournalEntry } from "./journal";
+import { buildLayeredMemory, CHAPTER_TURN_LIMIT, type LayeredMemory } from "./summaries";
 
 const chapterBudget = 12_000;
 const arcSize = 4;
@@ -7,6 +8,10 @@ const arcSize = 4;
 function excerpt(message: StoryMessage, limit: number) {
   const text = message.content.replace(/\s+/g, " ").trim();
   return { id: message.id, role: message.role, text: text.length > limit ? text.slice(0, limit - 1) + "…" : text };
+}
+
+function narratorTurns(chapter: StoryMessage[]): number {
+  return chapter.filter((message) => message.role === "narrator").length;
 }
 
 // Only completed turns from the active branch are eligible. Never split an action from its reply.
@@ -20,7 +25,12 @@ export function buildArchive(storyId: string, actor: string, journal: readonly J
       throw new Error("Narrative memory scope mismatch.");
     }
     const cost = history.slice(turnStart, index + 1).reduce((sum, m) => sum + m.content.length, 0);
-    if (turnStart > start && (size + cost > chapterBudget || entry.events.some(e => e.kind === "move" && e.payload.entityId === actor))) {
+    const closedTurns = narratorTurns(history.slice(start, turnStart));
+    if (turnStart > start && (
+      size + cost > chapterBudget
+      || closedTurns >= CHAPTER_TURN_LIMIT
+      || entry.events.some(e => e.kind === "move" && e.payload.entityId === actor)
+    )) {
       chapters.push(history.slice(start, turnStart));
       start = turnStart;
       size = 0;
@@ -28,10 +38,10 @@ export function buildArchive(storyId: string, actor: string, journal: readonly J
     size += cost;
     turnStart = index + 1;
   }
-  const summaries = chapters.map((chapter, i) => {
-    const samples = [...new Set([chapter[0], ...chapter.filter(m => /\b(?:promis\w*|oath|pledg\w*|debt|vow\w*)\b/i.test(m.content)).slice(-2), chapter.at(-1)!])];
-    return `## Chapter ${i + 1}\n${samples.map(m => JSON.stringify(excerpt(m, 200))).join("\n")}`;
-  });
+  const layered: LayeredMemory = buildLayeredMemory(chapters);
+  const summaries = layered.chapters.map((chapter) =>
+    `## Chapter ${chapter.number}: ${chapter.title}\n${chapter.synopsis}\n${chapter.summary}`,
+  );
   const arcs = [];
   for (let i = 0; i < chapters.length; i += arcSize) {
     const endings = chapters.slice(i, i + arcSize).map(c => excerpt(c.at(-1)!, 110));
@@ -39,7 +49,8 @@ export function buildArchive(storyId: string, actor: string, journal: readonly J
   }
   return {
     archived: history.slice(0, start), current: history.slice(start), arcs,
-    chaptersMarkdown: summaries.join("\n\n") + "\n",
-    arcsMarkdown: arcs.map(a => `## Arc ${a.number}\n${a.endings.map(e => JSON.stringify(e)).join("\n")}`).join("\n\n") + "\n",
+    chaptersMarkdown: summaries.join("\n\n") + (summaries.length ? "\n" : ""),
+    arcsMarkdown: layered.arcsMarkdown || (arcs.map(a => `## Arc ${a.number}\n${a.endings.map(e => JSON.stringify(e)).join("\n")}`).join("\n\n") + "\n"),
+    layered,
   };
 }

@@ -10,12 +10,34 @@ export const MAX_NARRATOR_INSTRUCTIONS = 32000;
 /** Knowledge as stored on a campaign, without the campaign id assigned at start. */
 export type StoryKnowledge = Omit<KnowledgeRecord, "campaignId">;
 
+export interface StoryThreadStart {
+  id: string;
+  title: string;
+  kind: "quest" | "mystery" | "goal" | "other";
+  summary: string;
+  characterIds?: string[];
+  placeId?: string | null;
+}
+
+export interface StoryPromiseStart {
+  id: string;
+  fromId: string;
+  toId: string;
+  what: string;
+  dueLabel?: string;
+  dueDay?: number | null;
+}
+
 export interface StoryStart {
   playerCharacterId: string;
   locationId: string | null;
   timeLabel: string;
   participantIds: string[];
   knowledge: StoryKnowledge[];
+  /** Optional opening threads. Older packages may omit this. */
+  threads?: StoryThreadStart[];
+  /** Optional opening promises. Older packages may omit this. */
+  promises?: StoryPromiseStart[];
 }
 
 export interface StoryPrinciple {
@@ -114,5 +136,7 @@ export function emptyStart(playerCharacterId = "", locationId: string | null = n
     timeLabel: "Day 1",
     participantIds: playerCharacterId ? [playerCharacterId] : [],
     knowledge: [],
+    threads: [],
+    promises: [],
   };
 }

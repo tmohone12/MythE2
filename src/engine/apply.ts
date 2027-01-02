@@ -3,8 +3,13 @@ import {
   canSpeakOrAct,
   ensureCampaignPlayState,
   findCloseName,
+  findPromise,
+  findThread,
+  namesAreClose,
   isCharacterStatus,
+  isPromiseStatus,
   isRelationshipType,
+  isThreadKind,
   addParticipant,
   characterLocatedExactlyAt,
   npcMoveRemovesFromScene,
@@ -206,6 +211,69 @@ export function validateChange(snapshot: EngineSnapshot, campaignId: string, cha
     }
     return;
   }
+  if (change.kind === "open_thread") {
+    if (!change.id.trim() || !change.title.trim() || !change.summary.trim()) {
+      throw new EngineError("A new thread needs a stable id, title, and summary.");
+    }
+    if (!isThreadKind(change.threadKind)) throw new EngineError("A thread kind must be quest, mystery, goal, or other.");
+    if (current.threads!.some((item) => item.id === change.id || namesAreClose(item.title, change.title))) {
+      throw new EngineError("That thread is already open or too close to an existing thread.");
+    }
+    for (const characterId of change.characterIds) {
+      const person = entity(snapshot, characterId);
+      if (snapshot.types.find((item) => item.id === person.typeId)?.designation !== "character") {
+        throw new EngineError("A thread must name real characters.");
+      }
+    }
+    if (change.placeId) {
+      const place = entity(snapshot, change.placeId);
+      if (snapshot.types.find((item) => item.id === place.typeId)?.designation !== "place") {
+        throw new EngineError("A thread place must be a real place.");
+      }
+    }
+    return;
+  }
+  if (change.kind === "update_thread") {
+    const thread = findThread(current, change.threadId);
+    if (!thread) throw new EngineError("That thread does not exist.");
+    if (thread.status !== "open") throw new EngineError("A resolved thread cannot be updated.");
+    if (change.summary !== undefined && !change.summary.trim()) throw new EngineError("A thread update needs summary text.");
+    for (const characterId of change.characterIds ?? []) entity(snapshot, characterId);
+    if (change.placeId) entity(snapshot, change.placeId);
+    return;
+  }
+  if (change.kind === "resolve_thread") {
+    const thread = findThread(current, change.threadId);
+    if (!thread) throw new EngineError("That thread does not exist.");
+    if (thread.status === "resolved") throw new EngineError("That thread is already resolved.");
+    return;
+  }
+  if (change.kind === "record_promise") {
+    if (!change.id.trim() || !change.what.trim()) throw new EngineError("A promise needs a stable id and what was promised.");
+    const from = entity(snapshot, change.fromId);
+    const to = entity(snapshot, change.toId);
+    if (snapshot.types.find((item) => item.id === from.typeId)?.designation !== "character") {
+      throw new EngineError("A promise needs a real character who promised.");
+    }
+    if (snapshot.types.find((item) => item.id === to.typeId)?.designation !== "character") {
+      throw new EngineError("A promise needs a real character who received it.");
+    }
+    if (change.fromId === change.toId) throw new EngineError("A character cannot promise themselves.");
+    if (change.dueDay !== null && (!Number.isInteger(change.dueDay) || change.dueDay < 1)) {
+      throw new EngineError("A promise due day must be a whole campaign day.");
+    }
+    if (current.promises!.some((item) => item.id === change.id)) throw new EngineError("That promise is already recorded.");
+    return;
+  }
+  if (change.kind === "resolve_promise") {
+    const promise = findPromise(current, change.promiseId);
+    if (!promise) throw new EngineError("That promise does not exist.");
+    if (promise.status !== "open") throw new EngineError("That promise is already closed.");
+    if (!isPromiseStatus(change.status)) {
+      throw new EngineError("A promise can be kept, broken, or released.");
+    }
+    return;
+  }
   if (change.kind !== "set_knowledge") throw new EngineError("Unsupported change.");
   entity(snapshot, change.holderId);
   if (change.subjectId) entity(snapshot, change.subjectId);
@@ -402,6 +470,56 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
   if (change.kind === "lose_item") {
     current.inventory[change.characterId] = (current.inventory[change.characterId] ?? []).filter((id) => id !== change.itemId);
     current.heldItems![change.characterId] = (current.heldItems![change.characterId] ?? []).filter((item) => item.itemId !== change.itemId);
+    return;
+  }
+  if (change.kind === "open_thread") {
+    current.threads!.push({
+      id: change.id,
+      title: change.title.trim(),
+      kind: change.threadKind,
+      status: "open",
+      summary: change.summary.trim(),
+      characterIds: [...change.characterIds],
+      placeId: change.placeId,
+      openedTurnId: eventId,
+      updatedTurnId: eventId,
+    });
+    return;
+  }
+  if (change.kind === "update_thread") {
+    const thread = findThread(current, change.threadId);
+    if (!thread) throw new EngineError("That thread does not exist.");
+    if (change.summary?.trim()) thread.summary = change.summary.trim();
+    if (change.characterIds) thread.characterIds = [...change.characterIds];
+    if (change.placeId !== undefined) thread.placeId = change.placeId;
+    thread.updatedTurnId = eventId;
+    return;
+  }
+  if (change.kind === "resolve_thread") {
+    const thread = findThread(current, change.threadId);
+    if (!thread) throw new EngineError("That thread does not exist.");
+    thread.status = "resolved";
+    if (change.outcome.trim()) thread.summary = change.outcome.trim();
+    thread.updatedTurnId = eventId;
+    return;
+  }
+  if (change.kind === "record_promise") {
+    current.promises!.push({
+      id: change.id,
+      fromId: change.fromId,
+      toId: change.toId,
+      what: change.what.trim(),
+      dueLabel: change.dueLabel.trim(),
+      dueDay: change.dueDay,
+      status: "open",
+      recordedTurnId: eventId,
+    });
+    return;
+  }
+  if (change.kind === "resolve_promise") {
+    const promise = findPromise(current, change.promiseId);
+    if (!promise) throw new EngineError("That promise does not exist.");
+    promise.status = change.status;
     return;
   }
   const existing = snapshot.knowledge.find(

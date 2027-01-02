@@ -110,6 +110,33 @@ export interface HeldItem {
   name: string;
 }
 
+export type ThreadKind = "quest" | "mystery" | "goal" | "other";
+export type ThreadStatus = "open" | "resolved";
+export type PromiseStatus = "open" | "kept" | "broken" | "released";
+
+export interface StoryThread {
+  id: string;
+  title: string;
+  kind: ThreadKind;
+  status: ThreadStatus;
+  summary: string;
+  characterIds: string[];
+  placeId: string | null;
+  openedTurnId: string;
+  updatedTurnId: string;
+}
+
+export interface StoryPromise {
+  id: string;
+  fromId: string;
+  toId: string;
+  what: string;
+  dueLabel: string;
+  dueDay: number | null;
+  status: PromiseStatus;
+  recordedTurnId: string;
+}
+
 export interface CampaignState {
   id: string;
   worldId: string;
@@ -136,6 +163,10 @@ export interface CampaignState {
   heldItems?: Record<string, HeldItem[]>;
   /** The player character for this playthrough. Scene location follows this character only. */
   playerCharacterId?: string;
+  /** Quests, mysteries, and goals tracked during this playthrough. */
+  threads?: StoryThread[];
+  /** Promises and agreements tracked during this playthrough. */
+  promises?: StoryPromise[];
 }
 
 export interface SceneState {
@@ -249,6 +280,41 @@ export type ProposedChange =
       characterId: string;
       itemId: string;
       name: string;
+    }
+  | {
+      kind: "open_thread";
+      id: string;
+      title: string;
+      threadKind: ThreadKind;
+      summary: string;
+      characterIds: string[];
+      placeId: string | null;
+    }
+  | {
+      kind: "update_thread";
+      threadId: string;
+      summary?: string;
+      characterIds?: string[];
+      placeId?: string | null;
+    }
+  | {
+      kind: "resolve_thread";
+      threadId: string;
+      outcome: string;
+    }
+  | {
+      kind: "record_promise";
+      id: string;
+      fromId: string;
+      toId: string;
+      what: string;
+      dueLabel: string;
+      dueDay: number | null;
+    }
+  | {
+      kind: "resolve_promise";
+      promiseId: string;
+      status: Exclude<PromiseStatus, "open">;
     };
 
 export const CLOCK_CHANGE_KINDS = ["set_faction_state", "world_event", "record_sim_tick", "set_knowledge"] as const;

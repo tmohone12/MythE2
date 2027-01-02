@@ -103,12 +103,13 @@ export async function readPlayOverlay(tx: StoryIO, id: string): Promise<PlayReco
 export function chipsFromEntry(entry: JournalEntry, snapshot: import("@/engine/types").EngineSnapshot, actorId: string, storyId: string): ChangeChip[] {
   const created = new Set(snapshot.campaigns[0]?.createdIds ?? []);
   return entry.events
-    .filter((event) => ["create_character", "create_place", "move", "set_status", "set_relationship", "set_knowledge", "gain_item", "lose_item", "update_entity"].includes(event.kind))
+    .filter((event) => ["create_character", "create_place", "move", "set_status", "set_relationship", "set_knowledge", "gain_item", "lose_item", "update_entity", "open_thread", "update_thread", "resolve_thread", "record_promise", "resolve_promise"].includes(event.kind))
     .map((event) => {
       const change = event.payload as unknown as import("@/engine/types").ProposedChange;
       const target = changeTarget(change);
       const record = target ? snapshot.entities.find((item) => item.id === target.id) : undefined;
-      const deleted = Boolean(target?.id && !record);
+      const threadOrPromise = ["open_thread", "update_thread", "resolve_thread", "record_promise", "resolve_promise"].includes(event.kind);
+      const deleted = Boolean(target?.id && !record && !threadOrPromise);
       const slug = record?.slug ?? target?.slug ?? null;
       const type = snapshot.types.find((item) => item.id === record?.typeId);
       let href: string | null = null;
@@ -240,6 +241,13 @@ export async function saveSceneFiles(tx: StoryIO, world: World, story: StoryReco
     const path = `${dir}/memory/${name}.md`;
     if (await tx.read(path) !== text) tx.write(path, text);
   }
+  const summaryPath = `${dir}/memory/summaries.json`;
+  const summaryText = json({
+    chapters: archive.layered.chapters,
+    arcs: archive.layered.arcs,
+    arcSummary: archive.layered.arcSummary,
+  });
+  if (await tx.read(summaryPath) !== summaryText) tx.write(summaryPath, summaryText);
   tx.write(`${dir}/state.json`, json({ revision, lastMessageId: lastMessageId(messages), story: summary,
     campaign, scene, knowledge: snapshot.knowledge }));
   if (undo && existing?.journal?.at(-1)) {

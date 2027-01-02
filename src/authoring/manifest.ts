@@ -1,6 +1,6 @@
 import { getType } from "@/world/lookup";
 import type { World } from "@/world/types";
-import { GM_INSTRUCTIONS } from "@/story/gm-tools";
+import { GM_INSTRUCTIONS, GM_STYLE_INSTRUCTIONS, withCoreRules } from "@/story/gm-tools";
 import { defaultArtDirection, normalizeArtDirection } from "@/image/art-direction";
 import type { VaultTx } from "@/storage/transaction";
 import { json } from "@/storage/story-files";
@@ -67,6 +67,11 @@ export function parseManifest(raw: unknown): StoryManifest {
     tense: typeof story.tense === "string" ? story.tense : "",
     contentStyle: typeof story.contentStyle === "string" ? story.contentStyle : "",
     artDirection: normalizeArtDirection(story.artDirection),
+    start: {
+      ...story.start,
+      threads: Array.isArray(story.start?.threads) ? story.start.threads : [],
+      promises: Array.isArray(story.start?.promises) ? story.start.promises : [],
+    },
   };
 }
 
@@ -100,7 +105,7 @@ export function writeNarratorInstructions(tx: VaultTx, text: string): void {
 }
 
 export function composeNarratorInstructions(base: string, story: StoryManifest | null): string {
-  const parts = [base.trim()];
+  const parts = [withCoreRules(base.trim() || GM_STYLE_INSTRUCTIONS)];
   if (story) {
     for (const rule of story.rules.principles) {
       if (rule.text.trim()) parts.push(`Always: ${rule.text.trim()}`);
