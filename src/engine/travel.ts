@@ -111,8 +111,22 @@ export function resolvePlaceName(
 }
 
 export function parseTravelCommand(text: string): string | null {
-  const match = text.trim().match(/^(?:i\s+)?(?:walk|head|go|travel|move|run|ride)\s+(?:over\s+)?(?:to|into|toward|towards)\s+(.+?)[.!?]*$/i);
-  return match?.[1]?.trim() || null;
+  const match = text.trim().match(/\b(?:i\s+)?(?:walk|head|go|travel|move|run|ride)\s+(?:over\s+)?(?:to|into|toward|towards)\s+(.+?)(?:[.!?]|$)/i);
+  const destination = match?.[1]?.trim().replace(/^(?:the|a|an)\s+/i, (article) => article) ?? "";
+  return destination || null;
+}
+
+/** Resolve a clear travel phrase in the player's input. Ambiguous or unknown names stay unresolved. */
+export function expectedTravelDestination(
+  snapshot: EngineSnapshot,
+  fromId: string | null | undefined,
+  text: string,
+): Entity | null {
+  const phrase = parseTravelCommand(text);
+  if (!phrase) return null;
+  const destination = resolvePlaceName(snapshot, phrase, fromId);
+  if (!destination || destination.id === fromId) return null;
+  return destination;
 }
 
 export function formatClock(day: number, minutes: number): string {

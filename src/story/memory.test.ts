@@ -20,6 +20,7 @@ describe("protected core GM rules", () => {
     expect(composed).toContain(GM_CORE_RULES);
     expect(composed).toContain("Speak in short sentences.");
     expect(composed).toContain("Never default to the player's race");
+    expect(composed).toContain("Any player relocation must go through the move tool before you narrate arrival.");
     const compiled = compilePrompt({
       record: startScene(world, "core", actor, "place-emberhold"),
       campaignId: "story:core",

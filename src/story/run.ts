@@ -7,6 +7,7 @@ import type { ProposedChange } from "@/engine/types";
 import { createGM } from "@/engine/gm";
 import { appendTurnChanges, restoreScene, stageChanges, type JournalEntry } from "./journal";
 import { canSpeakOrAct, findCloseName } from "@/engine/story-changes";
+import { expectedTravelDestination } from "@/engine/travel";
 import { compilePrompt, narrationFromStory, type NarrationSettings } from "./prompt";
 import { newId } from "@/world/ids";
 import { formatPlayerAction, isActionMode, type ActionMode } from "./actions";
@@ -179,6 +180,9 @@ async function runSceneOnce(
   let model = "standin";
   let historyIds: string[] = [];
   const outcomes = entry.events.map(event => event.payload);
+  const expectedMove = !retry && action && (mode === "do" || mode === "story")
+    ? expectedTravelDestination(record.snapshot, record.snapshot.scenes[0].locationId, action)
+    : null;
   if (active === "standin" && !generate) {
     content = writeStandInReply(context, player, { retry, continued: kind === "continue" });
     if (outcomes.length) content += `\n\nDay ${day} · ${context.place?.name} · ${marks} marks`;
@@ -206,6 +210,7 @@ async function runSceneOnce(
       deadPresentNote(record, actor),
       kind === "continue" ? "Continue without repeating the player's previous action." : "",
       outcomes.length ? `Resolved effects already applied: ${outcomes.map(describeOutcome).join(" ")}` : "No mechanical changes this turn.",
+      expectedMove ? `Expected move: the player is traveling to ${expectedMove.name}. Call move_character for the player to that place before narrating arrival.` : "",
     ].filter(Boolean).join(" ");
     const target = active === "standin" ? null : liveTarget(active, keys, saved);
     const nativeTools = Boolean(target && supportsNativeTools(target.provider) && !generate);
@@ -270,6 +275,14 @@ async function runSceneOnce(
     content = reply.content;
     calls = reply.calls;
     entry.checks = dispatch.checks.length ? dispatch.checks : previousChecks;
+  }
+  if (!retry && expectedMove && record.snapshot.scenes[0].locationId !== expectedMove.id) {
+    const mover = createGM(record, campaignId, actor);
+    const approved = mover.update([{ kind: "move", entityId: actor, locationId: expectedMove.id }]);
+    const appended = appendTurnChanges(record, entry, approved);
+    entry = appended.entry;
+    record = appended.record;
+    if (!tools.includes("move_character")) tools.push("move_character");
   }
   if (!content.trim()) throw new NarratorError(undefined, "empty_narration");
   locationId = record.snapshot.scenes[0].locationId;

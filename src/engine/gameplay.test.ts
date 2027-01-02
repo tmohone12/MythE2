@@ -3,11 +3,12 @@ import { createSampleWorld } from "@/world/seed";
 import { createGM } from "@/engine/gm";
 import { startScene, stageChanges, restoreScene } from "@/story/journal";
 import { outcomeTier, resolveCheck } from "./checks";
-import { travelCost } from "./travel";
+import { expectedTravelDestination, travelCost } from "./travel";
 import { embeddingKey, encodeVector, decodeVector, EMBEDDING_DIMS } from "@/story/embeddings";
 import { pruneEmbeddings, serializeEmbeddingCache, loadEmbeddingCache } from "@/story/embedding-store";
 import { compilePrompt } from "@/story/prompt";
 import { sceneTools } from "@/story/gm-tools";
+import { runScene } from "@/story/run";
 
 const world = createSampleWorld();
 const actor = "char-aurion";
@@ -63,6 +64,35 @@ describe("travel time", () => {
     expect(moved.record.snapshot.scenes[0].locationId).toBe("place-emberhold-hall");
     const journey = stageChanges(start, "sail-1", actor, gm.run_rule("go to The Glass Harbor"));
     expect(journey.record.snapshot.campaigns[0].calendarDay).toBe(2);
+  });
+
+  it("resolves a clear travel phrase and ignores an unresolved destination", () => {
+    const start = startScene(world, "expect-travel", actor, "place-emberhold");
+    expect(expectedTravelDestination(start.snapshot, "place-emberhold", "I walk to The High Hall")?.id).toBe("place-emberhold-hall");
+    expect(expectedTravelDestination(start.snapshot, "place-emberhold", "After I finish, I go to find my dragon")).toBeNull();
+  });
+
+  it("moves the player when the narrator describes arrival without calling the move tool", async () => {
+    const moved = await runScene({
+      world, characterId: actor, characterSlug: "aurion", placeId: "place-emberhold",
+      history: [], kind: "turn", playerText: "I walk to The High Hall", mode: "story",
+      provider: "standin", storyId: "story-travel", replyId: "reply-travel", journal: [],
+    }, async (chat) => {
+      expect(chat[0].content).toContain("Expected move: the player is traveling to The High Hall");
+      return "You reach The High Hall.";
+    });
+    expect(moved.locationId).toBe("place-emberhold-hall");
+    expect(moved.entry.events.some((event) => event.kind === "move" && event.payload.locationId === "place-emberhold-hall")).toBe(true);
+  });
+
+  it("does not invent a move when the travel phrase does not name a place", async () => {
+    const stayed = await runScene({
+      world, characterId: actor, characterSlug: "aurion", placeId: "place-emberhold",
+      history: [], kind: "turn", playerText: "After I finish with them, I go to find my dragon", mode: "story",
+      provider: "standin", storyId: "story-dragon", replyId: "reply-dragon", journal: [],
+    }, async () => "You look for the dragon and stay in the hall.");
+    expect(stayed.locationId).toBe("place-emberhold");
+    expect(stayed.entry.events.some((event) => event.kind === "move")).toBe(false);
   });
 });
 
