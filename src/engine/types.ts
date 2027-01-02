@@ -27,6 +27,18 @@ export interface KnowledgeRecord {
   visibility: "holder" | "public";
 }
 
+export type FactionProjectStatus = "active" | "complete" | "failed";
+
+export interface FactionProjectRuntime {
+  id: string;
+  title: string;
+  goal: string;
+  progress: number;
+  status: FactionProjectStatus;
+  placeId: string | null;
+  visible: boolean;
+}
+
 export interface FactionRuntime {
   id: string;
   stock: number;
@@ -34,6 +46,11 @@ export interface FactionRuntime {
   pressureThreshold: number;
   pressureKind: string;
   fired: boolean;
+  /** Optional agenda fields. Older campaigns omit them and the clock fills defaults. */
+  strength?: number;
+  attitudeToPlayer?: number;
+  attitudes?: Record<string, number>;
+  projects?: FactionProjectRuntime[];
 }
 
 export interface WorldEventRecord {
@@ -46,6 +63,45 @@ export interface WorldEventRecord {
   summary: string;
   flavor: string;
   secret: boolean;
+  templateId?: string;
+  kind?: string;
+}
+
+export interface NewsItem {
+  id: string;
+  day: number;
+  text: string;
+  factionId: string | null;
+  placeId: string | null;
+  secret: boolean;
+  eventId: string | null;
+}
+
+export interface OffscreenNpcRuntime {
+  characterId: string;
+  goal: string;
+  targetPlaceId: string | null;
+  projectId: string | null;
+  progress: number;
+  done: boolean;
+}
+
+export interface EventTemplate {
+  id: string;
+  kind: string;
+  summary: string;
+  factionIds: string[];
+  placeId: string | null;
+  cooldownMinutes: number;
+  weight: number;
+  secret: boolean;
+  conditions: {
+    minPressure?: number;
+    attitudeBelow?: number;
+    attitudeAbove?: number;
+    projectStatus?: FactionProjectStatus;
+    requiresPlace?: boolean;
+  };
 }
 
 export interface DiceRecord {
@@ -57,7 +113,7 @@ export interface DiceRecord {
 
 export interface EventCandidate {
   id: string;
-  kind: "pressure" | "collision";
+  kind: string;
   factionIds: string[];
   placeId: string | null;
   summary: string;
@@ -65,6 +121,29 @@ export interface EventCandidate {
   score: number;
   allowed: boolean;
   reason: string;
+  templateId?: string;
+}
+
+export interface DirectorEffect {
+  kind: "rumor" | "price" | "move" | "attitude" | "thread";
+  holderId?: string;
+  statement?: string;
+  key?: string;
+  amount?: number;
+  characterId?: string;
+  placeId?: string;
+  factionId?: string;
+  delta?: number;
+  title?: string;
+  summary?: string;
+}
+
+export interface DirectorProposal {
+  summary: string;
+  factionIds: string[];
+  placeId: string | null;
+  secret: boolean;
+  effects: DirectorEffect[];
 }
 
 export interface DirectorDecision {
@@ -72,6 +151,7 @@ export interface DirectorDecision {
   flavor: Record<string, string>;
   why: string;
   source: "model" | "standin" | "fallback" | "none";
+  proposal?: DirectorProposal | null;
 }
 
 export interface SimTick {
@@ -194,6 +274,18 @@ export interface CampaignState {
   effects?: Record<string, string[]>;
   skillCatalog?: string[];
   checksEnabled?: boolean;
+  /** Queued world news the GM may weave in. Older campaigns omit this. */
+  newsQueue?: NewsItem[];
+  /** Last fire time in campaign minutes, keyed by event template id. */
+  eventCooldowns?: Record<string, number>;
+  /** Off-screen NPC goals. Older campaigns omit this. */
+  offscreen?: Record<string, OffscreenNpcRuntime>;
+  /** Simple campaign prices keyed by place or item id. */
+  prices?: Record<string, number>;
+  /** Authored event templates copied from the story at start. */
+  eventTemplates?: EventTemplate[];
+  /** Absolute campaign minutes used for cooldowns and sub-day ticks. */
+  simMinutes?: number;
 }
 
 export interface SceneState {
@@ -241,6 +333,32 @@ export type ProposedChange =
       stock: number;
       pressureLevel: number;
       fired: boolean;
+      strength?: number;
+      attitudeToPlayer?: number;
+      attitudes?: Record<string, number>;
+      projects?: FactionProjectRuntime[];
+    }
+  | {
+      kind: "queue_news";
+      item: NewsItem;
+    }
+  | {
+      kind: "set_offscreen_npc";
+      npc: OffscreenNpcRuntime;
+    }
+  | {
+      kind: "set_price";
+      key: string;
+      amount: number;
+    }
+  | {
+      kind: "set_event_cooldown";
+      templateId: string;
+      atMinutes: number;
+    }
+  | {
+      kind: "set_sim_minutes";
+      minutes: number;
     }
   | {
       kind: "world_event";
@@ -368,7 +486,17 @@ export type ProposedChange =
       status: Exclude<PromiseStatus, "open">;
     };
 
-export const CLOCK_CHANGE_KINDS = ["set_faction_state", "world_event", "record_sim_tick", "set_knowledge"] as const;
+export const CLOCK_CHANGE_KINDS = [
+  "set_faction_state",
+  "world_event",
+  "record_sim_tick",
+  "set_knowledge",
+  "queue_news",
+  "set_offscreen_npc",
+  "set_price",
+  "set_event_cooldown",
+  "set_sim_minutes",
+] as const;
 
 export function isClockChange(change: ProposedChange): boolean {
   return (CLOCK_CHANGE_KINDS as readonly string[]).includes(change.kind);

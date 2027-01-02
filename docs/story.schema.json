@@ -634,6 +634,93 @@
           "type": "boolean",
           "description": "When false, ability checks are skipped. Older packages leave checks on."
         },
+        "eventTemplates": {
+          "type": "array",
+          "description": "Optional event templates with conditions, cooldowns, and weights. Older packages omit this.",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": [
+              "id",
+              "summary"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$",
+                "description": "Stable vault id. Letters, digits, underscore, dot, and hyphen only."
+              },
+              "kind": {
+                "type": "string"
+              },
+              "summary": {
+                "type": "string"
+              },
+              "factionIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$",
+                  "description": "Stable vault id. Letters, digits, underscore, dot, and hyphen only."
+                }
+              },
+              "placeId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$",
+                    "description": "Stable vault id. Letters, digits, underscore, dot, and hyphen only."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cooldownMinutes": {
+                "type": "number"
+              },
+              "weight": {
+                "type": "number"
+              },
+              "secret": {
+                "type": "boolean"
+              },
+              "conditions": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "offscreenNpcGoals": {
+          "type": "array",
+          "description": "Optional off-screen NPC goals such as move:place-id or work:project-id.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "characterId",
+              "goal"
+            ],
+            "properties": {
+              "characterId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$",
+                "description": "Stable vault id. Letters, digits, underscore, dot, and hyphen only."
+              },
+              "goal": {
+                "type": "string"
+              }
+            }
+          }
+        },
         "start": {
           "$ref": "#/$defs/StoryStart"
         }

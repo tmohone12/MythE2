@@ -78,7 +78,7 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
   const [logOpen, setLogOpen] = useState(false);
   const [journalOpen, setJournalOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [journalTab, setJournalTab] = useState<"threads" | "promises" | "chapters">("threads");
+  const [journalTab, setJournalTab] = useState<"threads" | "promises" | "chapters" | "world">("threads");
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -384,7 +384,7 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
               </button>
             </div>
             <div className="journal-tabs" role="tablist" aria-label="Journal sections">
-              {(["threads", "promises", "chapters"] as const).map((tab) => (
+              {(["threads", "promises", "chapters", "world"] as const).map((tab) => (
                 <button
                   key={tab}
                   className={tab === journalTab ? "mode-chip active" : "mode-chip"}
@@ -393,7 +393,7 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
                   aria-selected={tab === journalTab}
                   onClick={() => setJournalTab(tab)}
                 >
-                  {tab === "threads" ? "Threads" : tab === "promises" ? "Promises" : "Chapters"}
+                  {tab === "threads" ? "Threads" : tab === "promises" ? "Promises" : tab === "chapters" ? "Chapters" : "World"}
                 </button>
               ))}
             </div>
@@ -427,6 +427,50 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
                   ))}
                 </div>
               )
+            ) : null}
+            {journalTab === "world" ? (
+              <>
+                {(current.journalView?.world?.factions ?? []).length === 0 ? <p className="note">No factions recorded.</p> : (
+                  <div className="journal-list">
+                    {(current.journalView?.world?.factions ?? []).map((faction) => (
+                      <article key={faction.id} className="journal-card">
+                        <div className="change-chips">
+                          <span className="change-chip">{faction.standing}</span>
+                        </div>
+                        <h3>{faction.name}</h3>
+                        <div className="standing-meter" aria-label={`${faction.name} standing ${faction.standing}`}>
+                          <span style={{ width: `${faction.meter}%` }} />
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+                <h3 className="journal-subhead">News and rumors</h3>
+                {(current.journalView?.world?.news ?? []).length === 0 ? <p className="note">No news has reached you yet.</p> : (
+                  <div className="journal-list">
+                    {(current.journalView?.world?.news ?? []).map((item) => (
+                      <article key={item.id} className="journal-card">
+                        <p className="kicker">Day {item.day}</p>
+                        <p>{item.text}</p>
+                      </article>
+                    ))}
+                  </div>
+                )}
+                <h3 className="journal-subhead">Known projects</h3>
+                {(current.journalView?.world?.projects ?? []).length === 0 ? <p className="note">No known faction projects.</p> : (
+                  <div className="journal-list">
+                    {(current.journalView?.world?.projects ?? []).map((project) => (
+                      <article key={project.id} className="journal-card">
+                        <p className="kicker">{project.faction}</p>
+                        <h3>{project.title}</h3>
+                        <div className="standing-meter" aria-label={`${project.title} ${project.progress} percent`}>
+                          <span style={{ width: `${project.progress}%` }} />
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </>
             ) : null}
             {journalTab === "chapters" ? (
               <>

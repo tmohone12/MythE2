@@ -1,6 +1,8 @@
 import { restoreScene } from "@/story/journal";
 import { buildArchive } from "@/story/archive";
 import { promiseIsOverdue } from "@/engine/story-changes";
+import { attitudeLabel, attitudeMeter, listFactions } from "@/world/factions";
+import { knowledgeFor } from "@/engine/knowledge";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { withVault, type VaultTx } from "@/storage/transaction";
@@ -16,6 +18,7 @@ import { ensureBloodlineType } from "@/world/bloodline";
 import { ensurePersonaFields } from "@/world/persona";
 import { ensurePlaceFields } from "@/world/places";
 import { ensureSheetFields } from "@/world/sheet";
+import { ensureFactionFields } from "@/world/factions";
 import { formatHealth, formatInventory, healthOf, inventoryOf } from "@/engine/sheet";
 import { formatSkills, skillsOf } from "@/engine/skills";
 import type { World } from "@/world/types";
@@ -34,7 +37,7 @@ export function vault<T>(fn: (tx: VaultTx) => Promise<T>) {
 export async function loadWorld(tx: VaultTx) {
   const world = await readWorldFiles(tx);
   if (world) {
-    const upgraded = ensureSheetFields(ensurePlaceFields(ensurePersonaFields(ensureAppearanceFields(ensureBloodlineType(world)))));
+    const upgraded = ensureFactionFields(ensureSheetFields(ensurePlaceFields(ensurePersonaFields(ensureAppearanceFields(ensureBloodlineType(world))))));
     if (upgraded !== world) {
       try {
         writeWorldFiles(tx, upgraded);
@@ -300,5 +303,51 @@ function journalViewFromCampaign(
     })),
     chapters,
     arcSummary,
+    world: worldJournal(snapshot, actorId),
+  };
+}
+
+function worldJournal(snapshot: import("@/engine/types").EngineSnapshot, actorId: string) {
+  const campaign = snapshot.campaigns[0];
+  if (!campaign) return { factions: [], news: [], projects: [] };
+  const factions = listFactions({
+    id: snapshot.worldId,
+    name: snapshot.worldName,
+    summary: snapshot.worldSummary,
+    types: snapshot.types,
+    files: snapshot.entities.filter((entity) => entity.layer === "world").map((entity) => ({
+      id: entity.id,
+      slug: entity.slug,
+      typeId: entity.typeId,
+      name: entity.name,
+      values: entity.fields,
+    })),
+  });
+  const known = knowledgeFor(snapshot, campaign.id, actorId);
+  const news = (campaign.newsQueue ?? []).filter((item) =>
+    known.some((record) => record.statement.includes(item.text) || record.statement.includes(item.text.slice(0, 28))),
+  ).slice(-8).reverse();
+  return {
+    factions: factions.map((faction) => {
+      const attitude = campaign.factions[faction.id]?.attitudeToPlayer ?? faction.attitudePlayer;
+      return {
+        id: faction.id,
+        name: faction.name,
+        attitude,
+        standing: attitudeLabel(attitude),
+        meter: attitudeMeter(attitude),
+      };
+    }),
+    news: news.map((item) => ({ id: item.id, day: item.day, text: item.text })),
+    projects: factions.flatMap((faction) =>
+      (campaign.factions[faction.id]?.projects ?? faction.projects.map((project) => ({ ...project, status: "active" as const })))
+        .filter((project) => project.visible && project.status === "active")
+        .map((project) => ({
+          id: project.id,
+          faction: faction.name,
+          title: project.title,
+          progress: project.progress,
+        })),
+    ),
   };
 }

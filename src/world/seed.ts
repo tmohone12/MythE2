@@ -272,6 +272,7 @@ export function createSampleWorld(): World {
         currentGoal: "Get a fair hearing and a fair price before the evening tide.",
         disposition: "Toward high blood: skeptical. Toward anyone who pays fairly: reliable.",
         knowledgeBounds: "Knows harbor law and barge work. Does not know House Vael's motto.",
+        offscreenGoal: "work:proj-compact-harvest",
       }),
       file("char-bren", "bren", TYPE_CHARACTER, "Bren of Highcairn", {
         bio: "Bren keeps the Highcairn cairn and speaks for his clan when lowlanders come asking for stone, guides, or oaths. He measures a visitor by whether they will stand in the wind without complaining.",
@@ -300,6 +301,7 @@ export function createSampleWorld(): World {
         currentGoal: "See whether a visitor will stand in the wind without complaining.",
         disposition: "Toward strangers: cautious. Toward oath-keepers: open.",
         knowledgeBounds: "Knows clan oaths, Highcairn paths, and cairn custom. Does not know Emberhold house bargains.",
+        offscreenGoal: "move:place-highcairn",
       }),
       file("faction-vael", "house-vael-power", TYPE_FACTION, "House Vael", {
         explanation:
@@ -317,6 +319,9 @@ export function createSampleWorld(): World {
         pressure_threshold: 5,
         pressure_note:
           "The unpaid harbor levy is a private Vael debt. House members treat it as a secret until the Compact forces it into the open.",
+        strength: 40,
+        attitudePlayer: -10,
+        projects: JSON.stringify([{ id: "proj-vael-levy", title: "Collect the harbor levy", goal: "Make the Glass Harbor pay the levy.", progress: 10, placeId: "place-harbor", visible: false }]),
       }),
       file("faction-compact", "harbor-compact-power", TYPE_FACTION, "Harbor Compact", {
         explanation:
@@ -334,6 +339,9 @@ export function createSampleWorld(): World {
         pressure_threshold: 3,
         pressure_note:
           "A failed river harvest has emptied the Compact stores. Dock talk will start as soon as the shortage can no longer be hidden.",
+        strength: 18,
+        attitudePlayer: 5,
+        projects: JSON.stringify([{ id: "proj-compact-harvest", title: "Save the river harvest", goal: "Keep the river harvest moving and the stores from emptying.", progress: 20, placeId: "place-harbor", visible: true }]),
       }),
     ],
   };

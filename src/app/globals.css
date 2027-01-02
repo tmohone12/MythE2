@@ -950,8 +950,9 @@ button.button.primary {
 
 .journal-tabs .mode-chip {
   min-height: 44px;
-  min-width: 88px;
-  padding: 10px 16px;
+  min-width: 72px;
+  padding: 10px 12px;
+  flex: 1 1 72px;
 }
 
 .journal-list {
@@ -974,6 +975,25 @@ button.button.primary {
 .journal-arc {
   margin-bottom: 16px;
   color: var(--muted);
+}
+
+.journal-subhead {
+  margin: 18px 0 10px;
+  font-size: 0.95rem;
+}
+
+.standing-meter {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.standing-meter span {
+  display: block;
+  height: 100%;
+  background: var(--gold);
 }
 
 .menu-panel button.menu-link {

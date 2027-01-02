@@ -63,7 +63,16 @@ export function formatCheckChip(result: CheckResult): string {
   const tier = result.tier.replace(/_/g, " ");
   const titled = tier.replace(/\b\w/g, (letter) => letter.toUpperCase());
   const mod = result.modifier >= 0 ? `+ ${result.modifier}` : `- ${Math.abs(result.modifier)}`;
-  return `${skill} vs ${difficulty}: ${result.roll} ${mod} = ${titled}`;
+  return `${skill} vs ${difficulty} (${result.target}): ${result.roll} ${mod} = ${result.total}, ${titled}`;
+}
+
+/** Stable check seed: story, turn index, and check key. Undo-then-resend cannot reroll. */
+export function checkSeed(storyId: string, turnIndex: number, checkKey: string): string {
+  return `${storyId}|${turnIndex}|${checkKey}`;
+}
+
+export function checkKeyOf(skill: string, difficulty: string, stakes: string, index: number): string {
+  return `${skill.trim().toLowerCase()}|${difficulty.trim().toLowerCase()}|${stakes.trim().toLowerCase()}|${index}`;
 }
 
 function itemModifier(campaign: CampaignState, snapshot: EngineSnapshot, actorId: string, skillName: string): number {
@@ -105,7 +114,8 @@ export function resolveCheck(input: {
 }): CheckResult {
   const { label, target } = difficultyTarget(input.request.difficulty);
   const { skill, modifier } = checkModifier(input.snapshot, input.campaign, input.actorId, input.request.skill);
-  const roll = seededRoll(input.seed, 20, "check", input.index ?? 0, skill?.name ?? input.request.skill, label);
+  const checkKey = checkKeyOf(skill?.name ?? input.request.skill, label, input.request.stakes, input.index ?? 0);
+  const roll = seededRoll(input.seed, 20, "check", checkKey);
   const total = roll + modifier;
   const tier = outcomeTier(roll, total, target);
   const result: CheckResult = {

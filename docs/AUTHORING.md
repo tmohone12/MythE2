@@ -10,6 +10,8 @@ Raven may author opening threads and promises on `story.start.threads` and `stor
 
 Raven may also author character `skills`, starting `inventory`, item `properties`, place `travelDays`, `story.skills`, and `story.checksEnabled`. Older stories without those fields still load. Travel time, inventory, health, and dice stay in engine code.
 
+Raven may author faction `strength`, `attitudePlayer`, `attitudes`, and `projects`, plus `story.eventTemplates` and `story.offscreenNpcGoals`. A character may carry `offscreenGoal`. Older faction records without those fields still load and receive defaults.
+
 ## CLI
 
 From the repository root, after `npm install`:
@@ -69,7 +71,7 @@ MCP import and export paths must stay inside `MYTHE2_MCP_PATH_ROOT`, which defau
 | `list_records` / `get_record` / `search_records` | Find files |
 | `create_record` / `update_record` | Change world files |
 | `create_type` | Add a custom type, including reserved `type-faction` |
-| `update_story` | Premise, tone, genre, rules, start, instructions |
+| `update_story` | Premise, tone, genre, rules, start, instructions, faction ids, event templates, off-screen NPC goals |
 | `start_campaign` | Open a playthrough from the authored start |
 | `get_campaign_state` | Read one playthrough's statuses, bonds, locations, narrator-created records, threads, and promises |
 | `get_story_change_log` | Read the inspectable story change log for one playthrough |

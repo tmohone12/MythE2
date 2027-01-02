@@ -235,7 +235,7 @@ export function createAuthoringServer(vaultPath = resolveVaultPath(), pathRoot =
     "create_type",
     {
       title: "Create a custom file type",
-      description: "Add a custom type such as House or Faction. Built-in types stay as they are. Faction simulation is not implemented; type-faction is the reserved extension point.",
+      description: "Add a custom type such as House. Built-in types stay as they are. Use type-faction for factions with goals, projects, strength, and attitudes.",
       inputSchema: z.object({
         name: z.string(),
         id: z.string().optional().describe("Optional stable type id. Use type-faction for faction files."),
@@ -274,6 +274,8 @@ export function createAuthoringServer(vaultPath = resolveVaultPath(), pathRoot =
         tense: z.string().optional(),
         contentStyle: z.string().optional(),
         factionIds: z.array(z.string()).optional(),
+        eventTemplates: z.array(z.unknown()).optional(),
+        offscreenNpcGoals: z.array(z.object({ characterId: z.string(), goal: z.string() })).optional(),
         rules: z.unknown().optional(),
         start: z.unknown().optional(),
       }),
@@ -310,6 +312,9 @@ export function createAuthoringServer(vaultPath = resolveVaultPath(), pathRoot =
           createdIds: campaign.createdIds ?? [],
           threads: campaign.threads ?? [],
           promises: campaign.promises ?? [],
+          factions: campaign.factions ?? {},
+          news: campaign.newsQueue ?? [],
+          offscreen: campaign.offscreen ?? {},
         };
       });
     }),

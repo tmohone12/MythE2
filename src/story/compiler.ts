@@ -1,5 +1,5 @@
 import { knowledgeFor } from "@/engine/knowledge";
-import { knownDevelopments } from "@/engine/rumors";
+import { worldPulse } from "@/engine/living-world";
 import { EngineError, type Entity, type KnowledgeRecord } from "@/engine/types";
 import type { EngineRecord } from "@/engine/types";
 import { completeSentences, loreSummary } from "./text";
@@ -545,11 +545,11 @@ export function compileScene(
     npcs: sections.npcs,
   };
 
-  const developments = knownDevelopments(snapshot, campaignId, viewpointIds).slice(-4);
-  const developmentLines = developments.map((event) => `- Day ${event.day}: ${completeSentences(event.flavor || event.summary, 240)}`);
-  for (const event of developments) sources.add(event.id);
+  const pulse = worldPulse(snapshot, campaignId, viewpointIds, false);
+  const developmentLines = pulse.map((item) => `- Day ${item.day}: ${completeSentences(item.text, 160)}`);
+  for (const item of pulse) sources.add(item.id);
   sections.developments = developmentLines.length
-    ? ["## World developments", "Known to the people in this scene. Unknown secrets stay out.", ...developmentLines].join("\n")
+    ? ["## World pulse", "One to three recent developments. Weave them in naturally. Do not interrupt a conversation to announce them.", ...developmentLines].join("\n")
     : "";
 
   const prompt = [sections.world, sections.scene, sections.player, sections.npcs, sections.lore, sections.beliefs, sections.developments]

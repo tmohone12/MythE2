@@ -1,7 +1,8 @@
 import { replayEvents } from "@/engine/apply";
 import { engineFromWorld } from "@/engine/migrate";
 import { commitRecord, emptyRecord } from "@/engine/record";
-import { factionRuntimeFromWorld } from "@/world/factions";
+import { factionRuntimeFromWorld, upgradeFactionRuntime } from "@/world/factions";
+import { listFactions } from "@/world/factions";
 import { EngineError, type CampaignState, type SceneState, type KnowledgeRecord, type EngineRecord, type LedgerEvent, type ProposedChange, type TurnRecord } from "@/engine/types";
 import { validateSnapshot } from "@/engine/validate";
 import { isPersonaStateKey, PERSONA_STATE_LIMITS } from "@/world/persona";
@@ -51,6 +52,9 @@ export function startScene(world: World, storyId: string, actor: string, origin:
     campaign.simTicks ??= [];
     campaign.playerCharacterId = actor;
     ensureCampaignPlayState(campaign);
+    for (const faction of listFactions(world)) {
+      campaign.factions[faction.id] = upgradeFactionRuntime(campaign.factions[faction.id] ?? factionRuntimeFromWorld(world)[faction.id], faction);
+    }
     validateSnapshot(snapshot);
     return emptyRecord(snapshot);
   }
@@ -70,6 +74,10 @@ export function startScene(world: World, storyId: string, actor: string, origin:
   campaign.simTicks ??= [];
   campaign.playerCharacterId = actor;
   ensureCampaignPlayState(campaign);
+  if (Object.keys(campaign.factions).length === 0) campaign.factions = factionRuntimeFromWorld(world);
+  for (const faction of listFactions(world)) {
+    campaign.factions[faction.id] = upgradeFactionRuntime(campaign.factions[faction.id] ?? factionRuntimeFromWorld(world)[faction.id], faction);
+  }
   validateSnapshot(snapshot);
   return emptyRecord(snapshot);
 }
@@ -260,9 +268,13 @@ export function restoreScene(world: World, storyId: string, actor: string, place
             p.toId !== actor && record.snapshot.scenes[0].participantIds.includes(String(p.toId)) ||
             event.kind === "advance_calendar" && Number.isSafeInteger(p.days) ||
             event.kind === "advance_time" && Number.isSafeInteger(p.minutes);
-      const clockOk = (event.kind === "set_faction_state" || event.kind === "world_event" ||
-            event.kind === "record_sim_tick" || event.kind === "set_knowledge") &&
-            events.some((item) => item.kind === "advance_calendar" || item.kind === "advance_time");
+      const clockTick = events.some((item) => item.kind === "record_sim_tick");
+      const clockOk = clockTick && (
+            event.kind === "set_faction_state" || event.kind === "world_event" ||
+            event.kind === "record_sim_tick" || event.kind === "set_knowledge" ||
+            event.kind === "queue_news" || event.kind === "set_offscreen_npc" ||
+            event.kind === "set_price" || event.kind === "set_event_cooldown" ||
+            event.kind === "set_sim_minutes" || event.kind === "move" || event.kind === "open_thread");
       const storyOk = isNarratorStoryChange(p as unknown as ProposedChange, actor) || event.kind === "set_knowledge"
         || event.kind === "open_thread" || event.kind === "update_thread" || event.kind === "resolve_thread"
         || event.kind === "record_promise" || event.kind === "resolve_promise"

@@ -48,18 +48,21 @@ export async function advanceWorldClock(
   }
 
   const campaignId = read.record.snapshot.campaigns[0].id;
-  const plan = evaluateClock(read.record, campaignId, pending.causeTurnId, pending.days);
+  const plan = evaluateClock(read.record, campaignId, pending.causeTurnId, { days: pending.days, minutes: pending.minutes });
   const archive = buildArchive(storyId, read.current.scene.story.character_id, read.journal, read.current.scene.messages);
   const arcText = archive.arcs.slice(-2).map((arc) => JSON.stringify(arc)).join("\n");
-  const decision = await directPlot({
-    shortlist: plan.shortlist,
-    arcText,
-    provider: read.narrator.provider,
-    keys: read.narrator.keys,
-    model: read.narrator.model,
-    baseUrl: read.narrator.baseUrl,
-    generate,
-  });
+  const { directorEnabled, fallbackDecision } = await import("@/engine/world-clock");
+  const decision = directorEnabled() || generate
+    ? await directPlot({
+      shortlist: plan.shortlist,
+      arcText,
+      provider: read.narrator.provider,
+      keys: read.narrator.keys,
+      model: read.narrator.model,
+      baseUrl: read.narrator.baseUrl,
+      generate,
+    })
+    : fallbackDecision(plan.shortlist, arcText);
   const committed = commitClockChanges(plan, decision, read.record, campaignId);
   const staged = stageClock(read.record, last, committed.changes);
   if (staged.replayed) return view(read.current, read.world);

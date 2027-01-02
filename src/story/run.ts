@@ -219,6 +219,7 @@ async function runSceneOnce(
       instructions: input.instructions ?? GM_INSTRUCTIONS,
       narration: input.narration ?? narrationFromStory(input.story, world.summary),
       situational, toolMode: nativeTools ? "native" : "json", archiveNotes, npcMemories: memories,
+      holdWorldPulse: mode === "say",
     });
     locationId = compiled.locationId;
     historyIds = compiled.recent.map(item => item.id);
@@ -248,7 +249,7 @@ async function runSceneOnce(
     }, {
       record,
       actorId: actor,
-      seed: `${record.snapshot.campaigns[0].simSeed}|${replyId}`,
+      seed: `${storyId}|${retry ? Math.max(0, journal.length - 1) : journal.length}`,
       enabled: input.story?.checksEnabled !== false && record.snapshot.campaigns[0].checksEnabled !== false,
       reuse: previousChecks,
     });
