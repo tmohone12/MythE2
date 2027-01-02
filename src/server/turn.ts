@@ -114,9 +114,12 @@ export async function playTurn(
     const savedCampaign = await loadCampaign(tx, cmd.storyId);
     return view(savedCampaign!, world);
   }).then(async saved => {
-    const advanced = saved.latest?.events.some(event => event.kind === "advance_calendar" || (event.kind === "advance_time" && Number(event.payload.daysRolled) > 0));
     const clocked = saved.latest?.events.some(event => event.kind === "record_sim_tick");
-    if (cmd.kind !== "undo" && advanced && !clocked) {
+    const pendingWorld = saved.latest?.events.some(event =>
+      event.kind === "advance_calendar" || event.kind === "advance_time" ||
+      event.kind === "set_relationship" || event.kind === "resolve_promise" || event.kind === "resolve_thread" ||
+      event.kind === "gain_item" || event.kind === "lose_item" || event.kind === "record_check" || event.kind === "move");
+    if (cmd.kind !== "undo" && pendingWorld && !clocked) {
       return (await advanceWorldClock(cmd.storyId)) ?? saved;
     }
     return saved;

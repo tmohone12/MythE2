@@ -137,6 +137,30 @@ function checkManifest(world: World, story: unknown, issues: SpecIssue[]): story
   if (story.checksEnabled !== undefined && typeof story.checksEnabled !== "boolean") {
     issues.push(issue("story.checksEnabled", "checksEnabled must be true or false.", "Omit it to leave checks on."));
   }
+  if (story.eventTemplates !== undefined) {
+    if (!Array.isArray(story.eventTemplates)) {
+      issues.push(issue("story.eventTemplates", "eventTemplates must be a list.", "Omit eventTemplates, or list templates with id and summary."));
+    } else {
+      story.eventTemplates.forEach((item, index) => {
+        if (!isRecord(item) || typeof item.id !== "string" || typeof item.summary !== "string" || !item.summary.trim()) {
+          issues.push(issue(`story.eventTemplates[${index}]`, "Each event template needs an id and summary.", "Example: { \"id\": \"tmpl-levy\", \"summary\": \"The levy comes due.\" }."));
+        }
+      });
+    }
+  }
+  if (story.offscreenNpcGoals !== undefined) {
+    if (!Array.isArray(story.offscreenNpcGoals)) {
+      issues.push(issue("story.offscreenNpcGoals", "offscreenNpcGoals must be a list.", "Omit it, or list { characterId, goal }."));
+    } else {
+      story.offscreenNpcGoals.forEach((item, index) => {
+        if (!isRecord(item) || typeof item.characterId !== "string" || typeof item.goal !== "string" || !item.goal.trim()) {
+          issues.push(issue(`story.offscreenNpcGoals[${index}]`, "Each off-screen goal needs a character id and goal.", "Use move:place-id or work:project-id."));
+        } else if (!getFile(world, item.characterId)) {
+          issues.push(issue(`story.offscreenNpcGoals[${index}].characterId`, "That character does not exist.", "Point characterId at an existing character."));
+        }
+      });
+    }
+  }
   if (story.artDirection !== undefined) {
     if (!isRecord(story.artDirection)) {
       issues.push(issue("story.artDirection", "artDirection must be an object.", "Use { preset, custom, avoid }."));

@@ -32,11 +32,43 @@ describe("ability checks", () => {
       seed: "seed-a",
     });
     expect(again).toEqual(first);
-    expect(first.label).toMatch(/Athletics vs Hard: \d+/);
+    expect(first.label).toMatch(/Athletics vs Hard \(16\): \d+ [+-] \d+ = \d+, /);
     const saved = stageChanges(start, "check-1", actor, [{ kind: "record_check", check: first }]);
     expect(saved.entry.events.some((event) => event.kind === "record_check")).toBe(true);
     const undone = restoreScene(world, "checks", actor, "place-emberhold", []);
     expect(undone.events.some((event) => event.kind === "record_check")).toBe(false);
+  });
+
+  it("reuses the same check seed after undo and resend of the same turn", () => {
+    const start = startScene(world, "undo-seed", actor, "place-emberhold");
+    const campaign = start.snapshot.campaigns[0];
+    const turnIndex = 1;
+    const seed = `undo-seed|${turnIndex}`;
+    const first = resolveCheck({
+      snapshot: start.snapshot,
+      campaign,
+      actorId: actor,
+      request: { skill: "Athletics", difficulty: "hard", stakes: "Leap the gap." },
+      seed,
+    });
+    const resent = resolveCheck({
+      snapshot: start.snapshot,
+      campaign,
+      actorId: actor,
+      request: { skill: "Athletics", difficulty: "hard", stakes: "Leap the gap." },
+      seed: `undo-seed|${turnIndex}`,
+    });
+    expect(resent.roll).toBe(first.roll);
+    expect(resent.total).toBe(first.total);
+    expect(resent.label).toBe(first.label);
+    const otherTurn = resolveCheck({
+      snapshot: start.snapshot,
+      campaign,
+      actorId: actor,
+      request: { skill: "Athletics", difficulty: "hard", stakes: "Leap the gap." },
+      seed: `undo-seed|${turnIndex + 1}`,
+    });
+    expect(otherTurn.seed).not.toBe(first.seed);
   });
 
   it("maps totals onto the five outcome tiers", () => {
@@ -74,6 +106,8 @@ describe("travel time", () => {
     expect(parseGoToCommand("go to the High Hall")).toBe("the High Hall");
     expect(parseGoToCommand("I go to High Hall")).toBe("High Hall");
     expect(parseGoToCommand("I refuse to go to The High Hall")).toBeNull();
+    expect(parseGoToCommand("go to the terrace?")).toBeNull();
+    expect(parseGoToCommand("go to The High Hall?")).toBeNull();
     expect(resolvePlaceName(start.snapshot, "the hall", "place-emberhold")?.id).toBe("place-emberhold-hall");
   });
 

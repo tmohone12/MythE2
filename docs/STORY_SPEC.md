@@ -160,14 +160,19 @@ The play runtime puts premise, tone, genre, POV, tense, and content style in the
 
 ## Factions
 
-Faction simulation is not part of this spec version. Leave a clean extension point:
+Factions are `type-faction` world files listed in `story.factionIds`. Older packages with only goals, holdings, members, rivals, allies, resource, stock, and pressure still load. Optional agenda fields:
 
-1. Keep `story.factionIds` as a list of world file ids. Use `[]` until factions exist.
-2. When you add factions, store each faction as a world file. The reserved custom type id is `type-faction`.
-3. List those file ids in `factionIds`.
-4. Do not add faction combat, economy, or turn logic here.
+- `strength` — whole number, defaulting from stock
+- `attitudePlayer` — standing toward the player, from -100 to 100
+- `attitudes` — JSON object of other faction ids to numbers
+- `projects` — JSON list of `{ id, title, goal, progress, placeId, visible }`
 
-A later faction simulation can read `type-faction` files and `factionIds` without changing this package shape.
+Optional story fields, omitted on older packages:
+
+- `story.eventTemplates` — event templates with `id`, `summary`, `conditions`, `cooldownMinutes`, and `weight`
+- `story.offscreenNpcGoals` — `{ characterId, goal }` where goal is `move:place-id` or `work:project-id`
+
+A character may also carry `offscreenGoal`. Code advances projects and off-screen NPCs on world-clock ticks, including sub-day travel. Completing or failing a project produces a world event. The director may only pick from a code-built shortlist. Generated prose never writes faction state.
 
 ## Art direction
 

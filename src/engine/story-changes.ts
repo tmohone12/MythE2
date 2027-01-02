@@ -115,6 +115,12 @@ export function ensureCampaignPlayState(campaign: CampaignState): CampaignState 
   campaign.health ??= {};
   campaign.injuries ??= {};
   campaign.effects ??= {};
+  campaign.newsQueue ??= [];
+  campaign.eventCooldowns ??= {};
+  campaign.offscreen ??= {};
+  campaign.prices ??= {};
+  campaign.eventTemplates ??= [];
+  campaign.simMinutes ??= ((campaign.calendarDay - 1) * 1440) + (campaign.clockMinutes ?? 8 * 60);
   campaign.heldItems ??= {};
   for (const [characterId, itemIds] of Object.entries(campaign.inventory ?? {})) {
     campaign.heldItems[characterId] ??= [];
@@ -376,6 +382,11 @@ export function changeLabel(change: ProposedChange, snapshot: EngineSnapshot, ac
   if (change.kind === "transfer") return `Paid ${change.amount} ${change.resource}`;
   if (change.kind === "advance_calendar") return `Waited ${change.days} day${change.days === 1 ? "" : "s"}`;
   if (change.kind === "advance_time") return change.minutes >= 60 ? `Time passed: ${Math.round(change.minutes / 60)} hour${change.minutes >= 120 ? "s" : ""}` : `Time passed: ${change.minutes} minutes`;
+  if (change.kind === "set_faction_state" && typeof change.attitudeToPlayer === "number") {
+    return `${nameOf(change.factionId)} stands at ${change.attitudeToPlayer}`;
+  }
+  if (change.kind === "queue_news") return `News: ${change.item.text.length > 42 ? `${change.item.text.slice(0, 39)}…` : change.item.text}`;
+  if (change.kind === "world_event") return `World: ${change.summary.length > 42 ? `${change.summary.slice(0, 39)}…` : change.summary}`;
   return change.kind.replace(/_/g, " ");
 }
 
@@ -392,5 +403,7 @@ export function changeTarget(change: ProposedChange): { id: string; slug?: strin
   if (change.kind === "update_thread" || change.kind === "resolve_thread") return { id: change.threadId };
   if (change.kind === "record_promise") return { id: change.id };
   if (change.kind === "resolve_promise") return { id: change.promiseId };
+  if (change.kind === "set_faction_state") return { id: change.factionId };
+  if (change.kind === "world_event") return { id: change.factionIds[0] ?? change.eventId };
   return null;
 }

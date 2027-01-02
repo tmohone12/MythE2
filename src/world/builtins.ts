@@ -74,6 +74,7 @@ export const BUILTIN_TYPES: FileType[] = [
       { key: "currentGoal", label: "Current goal", kind: "longtext" },
       { key: "disposition", label: "Disposition", kind: "longtext" },
       { key: "knowledgeBounds", label: "Knowledge boundaries", kind: "longtext" },
+      { key: "offscreenGoal", label: "Off-screen goal", kind: "text" },
     ],
   },
   {

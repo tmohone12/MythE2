@@ -92,6 +92,10 @@ export interface StoryManifest {
   skills?: string[];
   /** When false, request_check is skipped. Older packages leave checks on. */
   checksEnabled?: boolean;
+  /** Optional authored event templates. Older packages omit this. */
+  eventTemplates?: import("@/engine/types").EventTemplate[];
+  /** Optional off-screen NPC goals. Older packages omit this. */
+  offscreenNpcGoals?: { characterId: string; goal: string }[];
   start: StoryStart;
 }
 

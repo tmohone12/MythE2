@@ -373,7 +373,7 @@ export async function createRecordType(
 
 export async function updateStoryMeta(
   vaultPath: string,
-  patch: Partial<Pick<StoryManifest, "premise" | "tone" | "genre" | "pov" | "tense" | "contentStyle" | "rules" | "factionIds" | "start">> & {
+  patch: Partial<Pick<StoryManifest, "premise" | "tone" | "genre" | "pov" | "tense" | "contentStyle" | "rules" | "factionIds" | "start" | "eventTemplates" | "offscreenNpcGoals">> & {
     name?: string;
     summary?: string;
     narratorInstructions?: string;
@@ -393,6 +393,8 @@ export async function updateStoryMeta(
     if (patch.contentStyle !== undefined) next.story.contentStyle = patch.contentStyle;
     if (patch.rules !== undefined) next.story.rules = patch.rules;
     if (patch.factionIds !== undefined) next.story.factionIds = patch.factionIds;
+    if (patch.eventTemplates !== undefined) next.story.eventTemplates = patch.eventTemplates;
+    if (patch.offscreenNpcGoals !== undefined) next.story.offscreenNpcGoals = patch.offscreenNpcGoals;
     if (patch.start !== undefined) next.story.start = patch.start;
     throwIfInvalid(validateStoryPackage(next).issues);
     await commitPackage(tx, next, "world_saved");
@@ -431,6 +433,11 @@ export function authoredInitial(world: World, storyId: string, characterId: stri
   }));
   campaign.skillCatalog = manifest.skills;
   campaign.checksEnabled = manifest.checksEnabled !== false;
+  campaign.eventTemplates = manifest.eventTemplates ?? [];
+  for (const goal of manifest.offscreenNpcGoals ?? []) {
+    const entity = record.snapshot.entities.find((item) => item.id === goal.characterId);
+    if (entity) entity.fields.offscreenGoal = goal.goal;
+  }
   campaign.promises = (manifest.start.promises ?? []).map((promise) => ({
     id: promise.id,
     fromId: promise.fromId,

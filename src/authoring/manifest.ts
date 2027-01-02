@@ -69,6 +69,8 @@ export function parseManifest(raw: unknown): StoryManifest {
     artDirection: normalizeArtDirection(story.artDirection),
     ...(Array.isArray(story.skills) ? { skills: story.skills.filter((item) => typeof item === "string") } : {}),
     ...(typeof story.checksEnabled === "boolean" ? { checksEnabled: story.checksEnabled } : {}),
+    ...(Array.isArray(story.eventTemplates) ? { eventTemplates: story.eventTemplates } : {}),
+    ...(Array.isArray(story.offscreenNpcGoals) ? { offscreenNpcGoals: story.offscreenNpcGoals } : {}),
     start: {
       ...story.start,
       threads: Array.isArray(story.start?.threads) ? story.start.threads : [],

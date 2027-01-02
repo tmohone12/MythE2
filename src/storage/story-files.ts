@@ -102,8 +102,10 @@ export async function readPlayOverlay(tx: StoryIO, id: string): Promise<PlayReco
 
 export function chipsFromEntry(entry: JournalEntry, snapshot: import("@/engine/types").EngineSnapshot, actorId: string, storyId: string): ChangeChip[] {
   const created = new Set(snapshot.campaigns[0]?.createdIds ?? []);
+  const worldSummaries = new Set(entry.events.filter((event) => event.kind === "world_event").map((event) => String(event.payload.summary ?? "")));
   return entry.events
-    .filter((event) => ["create_character", "create_place", "move", "set_status", "set_relationship", "set_knowledge", "gain_item", "lose_item", "equip_item", "set_condition", "record_check", "update_entity", "open_thread", "update_thread", "resolve_thread", "record_promise", "resolve_promise"].includes(event.kind))
+    .filter((event) => ["create_character", "create_place", "move", "set_status", "set_relationship", "set_knowledge", "gain_item", "lose_item", "equip_item", "set_condition", "record_check", "update_entity", "open_thread", "update_thread", "resolve_thread", "record_promise", "resolve_promise", "queue_news", "world_event"].includes(event.kind))
+    .filter((event) => event.kind !== "queue_news" || !worldSummaries.has(String((event.payload.item as { text?: string } | undefined)?.text ?? "")))
     .map((event) => {
       const change = event.payload as unknown as import("@/engine/types").ProposedChange;
       const target = changeTarget(change);

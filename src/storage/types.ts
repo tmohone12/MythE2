@@ -84,6 +84,33 @@ export interface JournalChapterView {
   summary: string;
 }
 
+export interface JournalFactionView {
+  id: string;
+  name: string;
+  attitude: number;
+  standing: string;
+  meter: number;
+}
+
+export interface JournalNewsView {
+  id: string;
+  day: number;
+  text: string;
+}
+
+export interface JournalProjectView {
+  id: string;
+  faction: string;
+  title: string;
+  progress: number;
+}
+
+export interface JournalWorldView {
+  factions: JournalFactionView[];
+  news: JournalNewsView[];
+  projects: JournalProjectView[];
+}
+
 export interface SceneView {
   story: Omit<StoryRecord, "journal">;
   revision: number;
@@ -97,6 +124,7 @@ export interface SceneView {
     promises: JournalPromiseView[];
     chapters: JournalChapterView[];
     arcSummary: string;
+    world?: JournalWorldView;
   };
   sheet?: {
     name: string;

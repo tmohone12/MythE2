@@ -103,6 +103,34 @@ export function validateChange(snapshot: EngineSnapshot, campaignId: string, cha
     if (!Number.isInteger(change.pressureLevel) || change.pressureLevel < 0) {
       throw new EngineError("Faction pressure must be a whole number.");
     }
+    if (change.attitudeToPlayer !== undefined && (!Number.isInteger(change.attitudeToPlayer) || change.attitudeToPlayer < -100 || change.attitudeToPlayer > 100)) {
+      throw new EngineError("Faction attitude must be a whole number from -100 to 100.");
+    }
+    return;
+  }
+  if (change.kind === "queue_news") {
+    if (!change.item?.id?.trim() || !change.item.text?.trim()) throw new EngineError("News needs a stable id and text.");
+    return;
+  }
+  if (change.kind === "set_offscreen_npc") {
+    entity(snapshot, change.npc.characterId);
+    if (change.npc.targetPlaceId) entity(snapshot, change.npc.targetPlaceId);
+    return;
+  }
+  if (change.kind === "set_price") {
+    if (!change.key.trim() || !Number.isInteger(change.amount) || change.amount < 0) {
+      throw new EngineError("A price needs a key and a whole amount.");
+    }
+    return;
+  }
+  if (change.kind === "set_event_cooldown") {
+    if (!change.templateId.trim() || !Number.isInteger(change.atMinutes) || change.atMinutes < 0) {
+      throw new EngineError("An event cooldown needs a template id and time.");
+    }
+    return;
+  }
+  if (change.kind === "set_sim_minutes") {
+    if (!Number.isInteger(change.minutes) || change.minutes < 0) throw new EngineError("Simulation minutes must be a whole number.");
     return;
   }
   if (change.kind === "world_event") {
@@ -383,7 +411,37 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
       stock: change.stock,
       pressureLevel: change.pressureLevel,
       fired: change.fired,
+      strength: change.strength ?? current.factions[change.factionId]?.strength,
+      attitudeToPlayer: change.attitudeToPlayer ?? current.factions[change.factionId]?.attitudeToPlayer,
+      attitudes: change.attitudes ?? current.factions[change.factionId]?.attitudes,
+      projects: change.projects ?? current.factions[change.factionId]?.projects,
     };
+    return;
+  }
+  if (change.kind === "queue_news") {
+    current.newsQueue ??= [];
+    if (!current.newsQueue.some((item) => item.id === change.item.id)) {
+      current.newsQueue.push(structuredClone(change.item));
+    }
+    return;
+  }
+  if (change.kind === "set_offscreen_npc") {
+    current.offscreen ??= {};
+    current.offscreen[change.npc.characterId] = structuredClone(change.npc);
+    return;
+  }
+  if (change.kind === "set_price") {
+    current.prices ??= {};
+    current.prices[change.key] = change.amount;
+    return;
+  }
+  if (change.kind === "set_event_cooldown") {
+    current.eventCooldowns ??= {};
+    current.eventCooldowns[change.templateId] = change.atMinutes;
+    return;
+  }
+  if (change.kind === "set_sim_minutes") {
+    current.simMinutes = change.minutes;
     return;
   }
   if (change.kind === "world_event") {

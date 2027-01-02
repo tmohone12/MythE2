@@ -187,7 +187,10 @@ export function resolvePlaceName(
 
 /** Explicit engine shortcut: start of input, optional "I", present tense, no extra clause required to match. */
 export function parseGoToCommand(text: string): string | null {
-  const raw = text.trim().replace(/[.!?]+$/g, "").trim();
+  const trimmed = text.trim();
+  // A question is not a travel order. "go to the terrace?" must stay with the narrator.
+  if (trimmed.endsWith("?")) return null;
+  const raw = trimmed.replace(/[.!]+$/g, "").trim();
   const match = raw.match(/^(?:i\s+)?(?:go|travel)\s+to\s+(.+)$/i);
   const destination = match?.[1]?.trim() ?? "";
   return destination || null;

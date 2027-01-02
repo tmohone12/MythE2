@@ -48,6 +48,8 @@ const refused = [
   "I ask Daenora whether we should go to the Upper Dragon Terrace",
   "Tomorrow I plan to go to the Upper Dragon Terrace",
   "Should I go to the Upper Dragon Terrace?",
+  "go to the terrace?",
+  "go to the Upper Dragon Terrace?",
   "I tell Naerys, \"Go to the Upper Dragon Terrace\"",
   "I watch Daenora go to the Upper Dragon Terrace",
 ];
