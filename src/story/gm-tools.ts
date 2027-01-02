@@ -2,6 +2,7 @@ import type { GmTools } from "@/engine/gm";
 import type { CharacterStatus, PromiseStatus, ProposedChange, RelationshipType, ThreadKind } from "@/engine/types";
 import { isCharacterStatus, isPromiseStatus, isRelationshipType, isThreadKind } from "@/engine/story-changes";
 import { isHealthState } from "@/engine/sheet";
+import { resolvePlaceMatches } from "@/engine/travel";
 import { isCheckDifficulty, resolveCheck, type CheckResult } from "@/engine/checks";
 import type { EngineRecord } from "@/engine/types";
 import { isPersonaStateKey, PERSONA_STATE_LIMITS } from "@/world/persona";
@@ -646,15 +647,23 @@ export function sceneTools(
         }]);
       }
       if (tool === "move_character" && only("character", "place")) {
-        let locationId = text(body.place);
-        try {
-          locationId = resolveId(locationId, "place");
-        } catch {
-          // Fuzzy place names are resolved in code when the GM uses a nearby name.
+        const entityId = resolveId(text(body.character), "character");
+        const placeQuery = text(body.place);
+        const snapshot = checks.record?.snapshot;
+        const scopeId = snapshot?.campaigns[0]?.locations[entityId] ?? null;
+        const matches = snapshot ? resolvePlaceMatches(snapshot, placeQuery, scopeId) : [];
+        if (snapshot && matches.length !== 1) {
+          return {
+            error: matches.length
+              ? "That place name is ambiguous. Ask the player or pick one of the options."
+              : "No unique place matches that name. Ask the player or use a full place name.",
+            options: matches.map((place) => place.name),
+          };
         }
+        const locationId = matches[0]?.id ?? resolveId(placeQuery, "place");
         return approve([{
           kind: "move",
-          entityId: resolveId(text(body.character), "character"),
+          entityId,
           locationId,
         }]);
       }

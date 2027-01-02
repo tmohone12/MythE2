@@ -1,7 +1,6 @@
-import { resolveTravelDestination } from "@/story/context";
-import { travelCost, resolvePlaceName } from "./travel";
+import { parseGoToCommand, resolvePlaceName, travelCost } from "./travel";
 import { isHealthState } from "./sheet";
-import type { FieldDef, World } from "@/world/types";
+import type { FieldDef } from "@/world/types";
 import { newId } from "@/world/ids";
 import { commitProposal } from "./apply";
 import { knowledgeFor } from "./knowledge";
@@ -181,22 +180,6 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
 
   function isPlace(entity: Entity): boolean {
     return typeOf(entity)?.designation === "place";
-  }
-
-  function visibleWorld(): World {
-    return {
-      id: snapshot.worldId,
-      name: snapshot.worldName,
-      summary: snapshot.worldSummary,
-      types: snapshot.types,
-      files: visibleEntities().map((entity) => ({
-        id: entity.id,
-        slug: entity.slug,
-        typeId: entity.typeId,
-        name: entity.name,
-        values: entity.fields,
-      })),
-    };
   }
 
   function visibleName(id: string): string {
@@ -767,11 +750,10 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
     const raw = text.trim();
     if (!raw) return [];
 
-    if (/^(?:go\s+to|travel\s+to)\b/i.test(raw)) {
-      const destination = resolveTravelDestination(visibleWorld(), raw);
-      if (!destination) {
-        throw new EngineError("Travel needs an exact go to or travel to command to one full, unique place name.");
-      }
+    const destinationName = parseGoToCommand(raw);
+    if (destinationName) {
+      const destination = resolvePlaceName(snapshot, destinationName, campaign?.locations[actorId] ?? null);
+      if (!destination) return [];
       const change: ProposedChange = {
         kind: "move",
         entityId: actorId,

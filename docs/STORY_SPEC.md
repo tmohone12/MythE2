@@ -152,7 +152,7 @@ A private secret uses `visibility: "holder"`. The holder may believe something f
 
 `story.rules.principles` are always-on narrator principles. `story.rules.situational` apply when a described situation is true.
 
-Exact mechanics stay in code: travel, calendar, payment, inventory, dice, and eligibility. Do not encode those as prose rules.
+Exact mechanics stay in code: travel, calendar, payment, inventory, dice, and eligibility. Do not encode those as prose rules. Only the GM move tool relocates the player during narration. A Do-mode `go to` or `I go to` command may still move the player as a deterministic shortcut when the place name resolves uniquely.
 
 Optional `story.skills` lists the skill names used for checks. Optional `story.checksEnabled` turns checks off when false. Older packages may omit both.
 

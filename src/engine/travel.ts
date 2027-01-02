@@ -1,5 +1,12 @@
-import { namesAreClose, normalizeName } from "./story-changes";
+import { normalizeName } from "./story-changes";
 import type { EngineSnapshot, Entity } from "./types";
+
+export interface NamedPlace {
+  id: string;
+  name: string;
+  slug: string;
+  parentId: string | null;
+}
 
 export interface TravelCost {
   minutes: number;
@@ -89,44 +96,155 @@ export function travelCost(snapshot: EngineSnapshot, fromId: string, toId: strin
   return { minutes: 0, days, tier: "journey", label: days === 1 ? "1 day" : `${days} days` };
 }
 
+function articleless(value: string): string {
+  return normalizeName(value).replace(/^(?:the|a|an)\s+/, "");
+}
+
+function namedPlaces(snapshot: EngineSnapshot): NamedPlace[] {
+  return snapshot.entities
+    .filter((entity) => snapshot.types.find((type) => type.id === entity.typeId)?.designation === "place")
+    .map((entity) => ({
+      id: entity.id,
+      name: entity.name,
+      slug: entity.slug,
+      parentId: typeof entity.fields.parent === "string" && entity.fields.parent ? entity.fields.parent : null,
+    }));
+}
+
+function chainIds(places: NamedPlace[], placeId: string): string[] {
+  const byId = new Map(places.map((place) => [place.id, place]));
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  let current = byId.get(placeId);
+  while (current && !seen.has(current.id) && ids.length < 12) {
+    seen.add(current.id);
+    ids.push(current.id);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return ids;
+}
+
+function inPlaceTree(places: NamedPlace[], placeId: string, scopeId: string): boolean {
+  if (placeId === scopeId) return true;
+  const scopeChain = chainIds(places, scopeId);
+  const placeChain = chainIds(places, placeId);
+  if (placeChain.includes(scopeId) || scopeChain.includes(placeId)) return true;
+  const shared = placeChain.find((id) => scopeChain.includes(id));
+  if (!shared) return false;
+  const scopeRoot = scopeChain.at(-1);
+  const placeRoot = placeChain.at(-1);
+  if (shared === scopeRoot && shared === placeRoot && scopeChain.length > 1 && placeChain.length > 1) {
+    return scopeChain.at(-2) === placeChain.at(-2);
+  }
+  return true;
+}
+
+function queryHits(place: NamedPlace, query: string): boolean {
+  const raw = query.trim();
+  if (!raw) return false;
+  if (place.id === raw || place.slug === raw) return true;
+  const needle = articleless(raw);
+  const name = articleless(place.name);
+  if (!needle || !name) return false;
+  if (name === needle) return true;
+  if (needle.length < 4) return false;
+  return name.endsWith(` ${needle}`) || name.startsWith(`${needle} `) || name.includes(` ${needle} `);
+}
+
+function scopedMatches(places: NamedPlace[], matches: NamedPlace[], scopeId?: string | null): NamedPlace[] {
+  if (!scopeId || matches.length <= 1) return matches;
+  const nearby = matches.filter((place) => inPlaceTree(places, place.id, scopeId));
+  return nearby.length ? nearby : matches;
+}
+
+/** Places whose names match a query. Current place tree is preferred when the name is otherwise shared. */
+export function matchPlaceRefs(places: NamedPlace[], query: string, scopeId?: string | null): NamedPlace[] {
+  const exact = places.filter((place) => place.id === query.trim() || place.slug === query.trim() || articleless(place.name) === articleless(query));
+  const hits = exact.length ? exact : places.filter((place) => queryHits(place, query));
+  return scopedMatches(places, hits, scopeId);
+}
+
+export function resolvePlaceMatches(
+  snapshot: EngineSnapshot,
+  query: string,
+  scopeId?: string | null,
+): Entity[] {
+  const places = namedPlaces(snapshot);
+  const hits = matchPlaceRefs(places, query, scopeId);
+  return hits
+    .map((hit) => snapshot.entities.find((entity) => entity.id === hit.id))
+    .filter((entity): entity is Entity => !!entity);
+}
+
 export function resolvePlaceName(
   snapshot: EngineSnapshot,
   query: string,
   scopeId?: string | null,
 ): Entity | null {
-  const needle = normalizeName(query);
-  if (!needle) return null;
-  const places = snapshot.entities.filter((entity) => snapshot.types.find((type) => type.id === entity.typeId)?.designation === "place");
-  const exact = places.filter((place) => place.id === query.trim() || normalizeName(place.name) === needle || place.slug === query.trim());
-  if (exact.length === 1) return exact[0];
-  const close = places.filter((place) => namesAreClose(place.name, query) || normalizeName(place.name).includes(needle) || needle.includes(normalizeName(place.name)));
-  if (close.length === 1) return close[0];
-  if (!scopeId || close.length === 0) return close.length === 1 ? close[0] : null;
-  const scope = new Set(chain(snapshot, scopeId).map((item) => item.id));
-  for (const place of places) {
-    if (parentId(place) === scopeId || place.id === scopeId) scope.add(place.id);
-  }
-  const nearby = close.filter((place) => scope.has(place.id) || chain(snapshot, place.id).some((item) => scope.has(item.id)));
-  return nearby.length === 1 ? nearby[0] : null;
+  const hits = resolvePlaceMatches(snapshot, query, scopeId);
+  return hits.length === 1 ? hits[0] : null;
 }
 
-export function parseTravelCommand(text: string): string | null {
-  const match = text.trim().match(/\b(?:i\s+)?(?:walk|head|go|travel|move|run|ride)\s+(?:over\s+)?(?:to|into|toward|towards)\s+(.+?)(?:[.!?]|$)/i);
-  const destination = match?.[1]?.trim().replace(/^(?:the|a|an)\s+/i, (article) => article) ?? "";
+/** Explicit engine shortcut: start of input, optional "I", present tense, no extra clause required to match. */
+export function parseGoToCommand(text: string): string | null {
+  const raw = text.trim().replace(/[.!?]+$/g, "").trim();
+  const match = raw.match(/^(?:i\s+)?(?:go|travel)\s+to\s+(.+)$/i);
+  const destination = match?.[1]?.trim() ?? "";
   return destination || null;
 }
 
-/** Resolve a clear travel phrase in the player's input. Ambiguous or unknown names stay unresolved. */
-export function expectedTravelDestination(
+function placesMentioned(places: NamedPlace[], text: string, scopeId?: string | null): NamedPlace[] {
+  const hay = ` ${normalizeName(text)} `;
+  const full = places.filter((place) => {
+    const name = articleless(place.name);
+    return name.length >= 4 && hay.includes(` ${name} `);
+  });
+  const longest = full.filter((place) => !full.some((other) => other.id !== place.id && articleless(other.name).includes(articleless(place.name)) && articleless(other.name) !== articleless(place.name)));
+  if (longest.length) return scopedMatches(places, longest, scopeId);
+  const partial = places.filter((place) => {
+    const words = articleless(place.name).split(" ").filter(Boolean);
+    const last = words.at(-1) ?? "";
+    return last.length >= 4 && hay.includes(` ${last} `);
+  });
+  return scopedMatches(places, partial, scopeId);
+}
+
+export function candidateTravelPlaces(
+  snapshot: EngineSnapshot,
+  fromId: string | null | undefined,
+  text: string,
+): Entity[] {
+  const places = namedPlaces(snapshot);
+  const command = parseGoToCommand(text);
+  const hits = command ? matchPlaceRefs(places, command, fromId) : placesMentioned(places, text, fromId);
+  return hits
+    .filter((hit) => hit.id !== fromId)
+    .map((hit) => snapshot.entities.find((entity) => entity.id === hit.id))
+    .filter((entity): entity is Entity => !!entity);
+}
+
+export function candidateTravelDestination(
   snapshot: EngineSnapshot,
   fromId: string | null | undefined,
   text: string,
 ): Entity | null {
-  const phrase = parseTravelCommand(text);
-  if (!phrase) return null;
-  const destination = resolvePlaceName(snapshot, phrase, fromId);
-  if (!destination || destination.id === fromId) return null;
-  return destination;
+  const hits = candidateTravelPlaces(snapshot, fromId, text);
+  return hits.length === 1 ? hits[0] : null;
+}
+
+export function travelHint(
+  snapshot: EngineSnapshot,
+  fromId: string | null | undefined,
+  text: string,
+): string {
+  const hits = candidateTravelPlaces(snapshot, fromId, text);
+  if (hits.length === 1) {
+    return `If the player is traveling now, the destination is probably ${hits[0].name}; call move_character.`;
+  }
+  if (hits.length > 1) {
+    return `If the player is traveling now, the destination is ambiguous: ${hits.map((hit) => hit.name).join(", ")}. Ask or pick one, then call move_character.`;
+  }
+  return "";
 }
 
 export function formatClock(day: number, minutes: number): string {

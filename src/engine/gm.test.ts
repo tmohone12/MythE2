@@ -284,12 +284,24 @@ describe("GM run_rule", () => {
     ]);
   });
 
-  it("throws EngineError for invalid travel mechanics and returns [] for prose", () => {
+  it("accepts a leading I and a partial unique place, and leaves unresolved travel as prose", () => {
     const gm = createGM(sampleRecord(), SAMPLE_CAMPAIGN_ID, "char-aurion");
-    for (const bad of ["go to Glass Harbor", "go to Nowhere", "go to", "go to Emberhold and wait"]) {
-      expect(() => gm.run_rule(bad), bad).toThrow(EngineError);
-    }
-    for (const prose of ["I go to Emberhold.", "we should travel to Highcairn", "look at Emberhold", ""]) {
+    expect(gm.run_rule("I go to Emberhold.")).toEqual([
+      { kind: "move", entityId: "char-aurion", locationId: "place-emberhold" },
+    ]);
+    expect(gm.run_rule("go to Glass Harbor")).toEqual([
+      { kind: "move", entityId: "char-aurion", locationId: "place-harbor" },
+      { kind: "advance_calendar", days: 1 },
+    ]);
+    for (const prose of [
+      "go to Nowhere",
+      "go to",
+      "go to Emberhold and wait",
+      "we should travel to Highcairn",
+      "look at Emberhold",
+      "I refuse to go to Highcairn",
+      "",
+    ]) {
       expect(gm.run_rule(prose), prose).toEqual([]);
     }
   });

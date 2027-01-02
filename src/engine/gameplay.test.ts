@@ -3,7 +3,7 @@ import { createSampleWorld } from "@/world/seed";
 import { createGM } from "@/engine/gm";
 import { startScene, stageChanges, restoreScene } from "@/story/journal";
 import { outcomeTier, resolveCheck } from "./checks";
-import { expectedTravelDestination, travelCost } from "./travel";
+import { candidateTravelDestination, parseGoToCommand, resolvePlaceName, travelCost, travelHint } from "./travel";
 import { embeddingKey, encodeVector, decodeVector, EMBEDDING_DIMS } from "@/story/embeddings";
 import { pruneEmbeddings, serializeEmbeddingCache, loadEmbeddingCache } from "@/story/embedding-store";
 import { compilePrompt } from "@/story/prompt";
@@ -66,23 +66,28 @@ describe("travel time", () => {
     expect(journey.record.snapshot.campaigns[0].calendarDay).toBe(2);
   });
 
-  it("resolves a clear travel phrase and ignores an unresolved destination", () => {
+  it("hints a candidate place and never treats refusal or questions as a shortcut", () => {
     const start = startScene(world, "expect-travel", actor, "place-emberhold");
-    expect(expectedTravelDestination(start.snapshot, "place-emberhold", "I walk to The High Hall")?.id).toBe("place-emberhold-hall");
-    expect(expectedTravelDestination(start.snapshot, "place-emberhold", "After I finish, I go to find my dragon")).toBeNull();
+    expect(candidateTravelDestination(start.snapshot, "place-emberhold", "I walk to The High Hall")?.id).toBe("place-emberhold-hall");
+    expect(travelHint(start.snapshot, "place-emberhold", "I walk to The High Hall")).toContain("probably The High Hall");
+    expect(candidateTravelDestination(start.snapshot, "place-emberhold", "After I finish, I go to find my dragon")).toBeNull();
+    expect(parseGoToCommand("go to the High Hall")).toBe("the High Hall");
+    expect(parseGoToCommand("I go to High Hall")).toBe("High Hall");
+    expect(parseGoToCommand("I refuse to go to The High Hall")).toBeNull();
+    expect(resolvePlaceName(start.snapshot, "the hall", "place-emberhold")?.id).toBe("place-emberhold-hall");
   });
 
-  it("moves the player when the narrator describes arrival without calling the move tool", async () => {
-    const moved = await runScene({
+  it("does not move the player when the narrator skips the move tool", async () => {
+    const stayed = await runScene({
       world, characterId: actor, characterSlug: "aurion", placeId: "place-emberhold",
       history: [], kind: "turn", playerText: "I walk to The High Hall", mode: "story",
       provider: "standin", storyId: "story-travel", replyId: "reply-travel", journal: [],
     }, async (chat) => {
-      expect(chat[0].content).toContain("Expected move: the player is traveling to The High Hall");
+      expect(chat[0].content).toContain("If the player is traveling now, the destination is probably The High Hall; call move_character.");
       return "You reach The High Hall.";
     });
-    expect(moved.locationId).toBe("place-emberhold-hall");
-    expect(moved.entry.events.some((event) => event.kind === "move" && event.payload.locationId === "place-emberhold-hall")).toBe(true);
+    expect(stayed.locationId).toBe("place-emberhold");
+    expect(stayed.entry.events.some((event) => event.kind === "move")).toBe(false);
   });
 
   it("does not invent a move when the travel phrase does not name a place", async () => {

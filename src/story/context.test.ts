@@ -46,15 +46,16 @@ describe("travel destination resolver", () => {
     expect(resolveTravelDestination(world, "  travel   to   Emberhold!  ")?.id).toBe("place-emberhold");
   });
 
-  it("rejects prose, partial names, and extra words", () => {
-    expect(resolveTravelDestination(world, "I go to Emberhold")).toBeNull();
+  it("accepts a leading I and a unique partial name, and rejects prose or extra words", () => {
+    expect(resolveTravelDestination(world, "I go to Emberhold")?.id).toBe("place-emberhold");
+    expect(resolveTravelDestination(world, "go to Glass Harbor")?.id).toBe("place-harbor");
     expect(resolveTravelDestination(world, "we should travel to Highcairn")).toBeNull();
     expect(resolveTravelDestination(world, "go to Emberhold and wait")).toBeNull();
-    expect(resolveTravelDestination(world, "go to Glass Harbor")).toBeNull();
     expect(resolveTravelDestination(world, "go to Emberhold's gate")).toBeNull();
     expect(resolveTravelDestination(world, "look at Emberhold")).toBeNull();
     expect(resolveTravelDestination(world, "Emberhold")).toBeNull();
     expect(resolveTravelDestination(world, "go to")).toBeNull();
+    expect(resolveTravelDestination(world, "I refuse to go to Emberhold")).toBeNull();
   });
 
   it("rejects ambiguous duplicate place names", () => {

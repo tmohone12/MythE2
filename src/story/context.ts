@@ -1,3 +1,4 @@
+import { matchPlaceRefs, parseGoToCommand } from "@/engine/travel";
 import { characterPage, charactersIn } from "@/world/resolve";
 import { explanationOf, getFile, textValue } from "@/world/lookup";
 import { nearbyPlaceNames, placePathLabel, worldPlaceLookup } from "@/world/places";
@@ -122,20 +123,21 @@ export function formatNarratorContext(context: NarratorContext): string {
   return lines.join("\n");
 }
 
-export function resolveTravelDestination(world: World, text: string): WorldFile | null {
-  const match = text.trim().match(/^(?:travel\s+to|go\s+to)\s+(.+?)[.!?]*$/i);
-  if (!match) return null;
-  const destination = normalizePlaceName(match[1]);
+export function resolveTravelDestination(world: World, text: string, scopeId?: string | null): WorldFile | null {
+  const destination = parseGoToCommand(text);
   if (!destination) return null;
   const placeTypeIds = new Set(
     world.types.filter((type) => type.designation === "place").map((type) => type.id),
   );
-  const matches = world.files.filter(
-    (file) => placeTypeIds.has(file.typeId) && normalizePlaceName(file.name) === destination,
-  );
-  return matches.length === 1 ? matches[0] : null;
-}
-
-function normalizePlaceName(value: string): string {
-  return value.trim().replace(/\s+/g, " ").toLowerCase();
+  const places = world.files
+    .filter((file) => placeTypeIds.has(file.typeId))
+    .map((file) => ({
+      id: file.id,
+      name: file.name,
+      slug: file.slug,
+      parentId: typeof file.values.parent === "string" && file.values.parent ? file.values.parent : null,
+    }));
+  const matches = matchPlaceRefs(places, destination, scopeId);
+  if (matches.length !== 1) return null;
+  return world.files.find((file) => file.id === matches[0].id) ?? null;
 }
