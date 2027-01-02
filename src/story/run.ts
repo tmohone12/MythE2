@@ -7,6 +7,7 @@ import type { ProposedChange } from "@/engine/types";
 import { createGM } from "@/engine/gm";
 import { appendTurnChanges, restoreScene, stageChanges, type JournalEntry } from "./journal";
 import { canSpeakOrAct, findCloseName } from "@/engine/story-changes";
+import { travelHint } from "@/engine/travel";
 import { compilePrompt, narrationFromStory, type NarrationSettings } from "./prompt";
 import { newId } from "@/world/ids";
 import { formatPlayerAction, isActionMode, type ActionMode } from "./actions";
@@ -179,6 +180,9 @@ async function runSceneOnce(
   let model = "standin";
   let historyIds: string[] = [];
   const outcomes = entry.events.map(event => event.payload);
+  const moveHint = !retry && action
+    ? travelHint(record.snapshot, record.snapshot.scenes[0].locationId, action)
+    : "";
   if (active === "standin" && !generate) {
     content = writeStandInReply(context, player, { retry, continued: kind === "continue" });
     if (outcomes.length) content += `\n\nDay ${day} · ${context.place?.name} · ${marks} marks`;
@@ -206,6 +210,7 @@ async function runSceneOnce(
       deadPresentNote(record, actor),
       kind === "continue" ? "Continue without repeating the player's previous action." : "",
       outcomes.length ? `Resolved effects already applied: ${outcomes.map(describeOutcome).join(" ")}` : "No mechanical changes this turn.",
+      moveHint,
     ].filter(Boolean).join(" ");
     const target = active === "standin" ? null : liveTarget(active, keys, saved);
     const nativeTools = Boolean(target && supportsNativeTools(target.provider) && !generate);
@@ -233,12 +238,19 @@ async function runSceneOnce(
     const playerEntity = record.snapshot.entities.find((item) => item.id === actor);
     const raceId = typeof playerEntity?.fields.race === "string" ? playerEntity.fields.race : "";
     const cultureId = typeof playerEntity?.fields.culture === "string" ? playerEntity.fields.culture : "";
+    const previousChecks = retry ? previous?.checks : undefined;
     const dispatch = sceneTools(gm, view, changes, outcomes, compiled.participants, {
       playerRaceId: raceId,
       playerCultureId: cultureId,
       playerRaceName: record.snapshot.entities.find((item) => item.id === raceId)?.name,
       playerCultureName: record.snapshot.entities.find((item) => item.id === cultureId)?.name,
       mentionedText: `${action} ${input.history.map((item) => item.content).join(" ")}`,
+    }, {
+      record,
+      actorId: actor,
+      seed: `${record.snapshot.campaigns[0].simSeed}|${replyId}`,
+      enabled: input.story?.checksEnabled !== false && record.snapshot.campaigns[0].checksEnabled !== false,
+      reuse: previousChecks,
     });
     model = generate ? "injected" : target?.model ?? "standin";
     log.model = model;
@@ -262,6 +274,7 @@ async function runSceneOnce(
     }
     content = reply.content;
     calls = reply.calls;
+    entry.checks = dispatch.checks.length ? dispatch.checks : previousChecks;
   }
   if (!content.trim()) throw new NarratorError(undefined, "empty_narration");
   locationId = record.snapshot.scenes[0].locationId;
@@ -311,6 +324,10 @@ function describeOutcome(payload: Record<string, unknown>): string {
   if (payload.kind === "transfer") return `Paid ${String(payload.amount)} ${String(payload.resource)}.`;
   if (payload.kind === "move") return payload.entityId ? "A character moved." : "Travel already resolved.";
   if (payload.kind === "advance_calendar") return `Waited ${String(payload.days)} day(s).`;
+  if (payload.kind === "advance_time") return `Time passed: ${String(payload.minutes)} minutes.`;
+  if (payload.kind === "record_check" && payload.check && typeof payload.check === "object") {
+    return String((payload.check as { label?: string }).label ?? "A check was rolled.");
+  }
   if (payload.kind === "update_entity") return "A character's mood or stance changed.";
   return "A mechanical change was applied.";
 }

@@ -87,6 +87,10 @@ function sampleCampaign(world: World): CampaignState {
     heldItems: {},
     threads: [],
     promises: [],
+    clockMinutes: 18 * 60,
+    health: {},
+    injuries: {},
+    effects: {},
   };
 }
 

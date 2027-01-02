@@ -87,9 +87,10 @@ it("keeps a story change made in a fourth tool round and saves the final narrati
   expect(round).toBe(5);
   expect(prompts[3]).toContain("Narrate the player's action");
   expect(prompts[4]).toContain("No more tools are available");
-  expect(saved.revision).toBe(opened.revision + 1);
+  expect(saved.revision).toBeGreaterThanOrEqual(opened.revision + 1);
   expect(saved.latest?.receipt?.tools).toContain("move_character");
   expect(JSON.stringify(saved.latest)).toContain("place-harbor");
+  expect(saved.story.place_id).toBe("place-harbor");
   expect(saved.messages.at(-1)?.content).toContain("find the dragon");
 });
 

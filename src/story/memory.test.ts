@@ -20,6 +20,7 @@ describe("protected core GM rules", () => {
     expect(composed).toContain(GM_CORE_RULES);
     expect(composed).toContain("Speak in short sentences.");
     expect(composed).toContain("Never default to the player's race");
+    expect(composed).toContain("Any player relocation must go through the move tool before you narrate arrival.");
     const compiled = compilePrompt({
       record: startScene(world, "core", actor, "place-emberhold"),
       campaignId: "story:core",
@@ -161,8 +162,10 @@ describe("summaries, retrieval, threads, and promises", () => {
     const start = startScene(world, "npc-mem", actor, "place-emberhold");
     const entry = stageChanges(start, "mem-1", actor, []).entry;
     const memory = npcMemories(start.snapshot, [entry], [
-      { id: "mem-1", role: "narrator", content: "Lysara promised to keep the gallery quiet.", action_mode: null },
+      { id: "ask-1", role: "player", content: "You ask Lysara to keep the gallery quiet.", action_mode: "do" },
+      { id: "mem-1", role: "narrator", content: "The hall stays dim. Lysara promised to keep the gallery quiet.", action_mode: null },
     ], actor);
     expect(memory.get("char-lysara")).toContain("Lysara promised");
+    expect(memory.get("char-lysara")).not.toContain("The hall stays dim");
   });
 });

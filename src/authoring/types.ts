@@ -88,6 +88,10 @@ export interface StoryManifest {
    * Missing on older packages; the engine fills painted-classic.
    */
   artDirection?: StoryArtDirection;
+  /** Optional skill names for this story. Older packages use the defaults. */
+  skills?: string[];
+  /** When false, request_check is skipped. Older packages leave checks on. */
+  checksEnabled?: boolean;
   start: StoryStart;
 }
 

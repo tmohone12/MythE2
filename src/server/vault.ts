@@ -15,6 +15,9 @@ import { ensureAppearanceFields } from "@/world/appearance";
 import { ensureBloodlineType } from "@/world/bloodline";
 import { ensurePersonaFields } from "@/world/persona";
 import { ensurePlaceFields } from "@/world/places";
+import { ensureSheetFields } from "@/world/sheet";
+import { formatHealth, formatInventory, healthOf, inventoryOf } from "@/engine/sheet";
+import { formatSkills, skillsOf } from "@/engine/skills";
 import type { World } from "@/world/types";
 import { authoredInitial } from "@/authoring/core";
 import { defaultManifest, readManifest, readNarratorInstructions, writeManifest } from "@/authoring/manifest";
@@ -31,7 +34,7 @@ export function vault<T>(fn: (tx: VaultTx) => Promise<T>) {
 export async function loadWorld(tx: VaultTx) {
   const world = await readWorldFiles(tx);
   if (world) {
-    const upgraded = ensurePlaceFields(ensurePersonaFields(ensureAppearanceFields(ensureBloodlineType(world))));
+    const upgraded = ensureSheetFields(ensurePlaceFields(ensurePersonaFields(ensureAppearanceFields(ensureBloodlineType(world)))));
     if (upgraded !== world) {
       try {
         writeWorldFiles(tx, upgraded);
@@ -223,6 +226,35 @@ export function view({scene, revision, overlay, initial}: Campaign, world?: impo
     storyLog: storyLogFromJournal(journal, restored.snapshot, story.character_id, story.id),
     playRecords: playRecordsFromSnapshot(restored.snapshot, story.id),
     journalView: journalViewFromCampaign(restored.snapshot, journal, scene.messages, story.id, story.character_id),
+    sheet: sheetFromCampaign(restored.snapshot, story.character_id),
+    checks: latest?.checks ?? [],
+  };
+}
+
+function sheetFromCampaign(snapshot: import("@/engine/types").EngineSnapshot, actorId: string) {
+  const campaign = snapshot.campaigns[0];
+  const actor = snapshot.entities.find((item) => item.id === actorId);
+  if (!campaign || !actor) return undefined;
+  return {
+    name: actor.name,
+    health: formatHealth(healthOf(campaign, actorId)),
+    injuries: campaign.injuries?.[actorId] ?? [],
+    effects: campaign.effects?.[actorId] ?? [],
+    skills: formatSkills(skillsOf(actor, campaign.skillCatalog), 6),
+    marks: campaign.resources[actorId]?.marks ?? 0,
+    items: inventoryOf(campaign, actorId).map((item) => {
+      const record = snapshot.entities.find((entity) => entity.id === item.itemId);
+      return {
+        name: record?.name ?? item.name,
+        quantity: item.quantity ?? 1,
+        equipped: Boolean(item.equipped),
+        description: item.description || (typeof record?.fields.summary === "string" ? record.fields.summary : "") || "",
+      };
+    }),
+    carrying: formatInventory(inventoryOf(campaign, actorId).map((item) => ({
+      ...item,
+      name: snapshot.entities.find((entity) => entity.id === item.itemId)?.name ?? item.name,
+    }))),
   };
 }
 

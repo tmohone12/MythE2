@@ -131,6 +131,12 @@ function checkManifest(world: World, story: unknown, issues: SpecIssue[]): story
       }
     });
   }
+  if (story.skills !== undefined && (!Array.isArray(story.skills) || story.skills.some((item) => typeof item !== "string" || !item.trim()))) {
+    issues.push(issue("story.skills", "skills must be a list of names.", "Omit skills to use the defaults, or list a few skill names."));
+  }
+  if (story.checksEnabled !== undefined && typeof story.checksEnabled !== "boolean") {
+    issues.push(issue("story.checksEnabled", "checksEnabled must be true or false.", "Omit it to leave checks on."));
+  }
   if (story.artDirection !== undefined) {
     if (!isRecord(story.artDirection)) {
       issues.push(issue("story.artDirection", "artDirection must be an object.", "Use { preset, custom, avoid }."));

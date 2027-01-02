@@ -64,6 +64,6 @@ npm run lint
 
 ## Play the first scene
 
-Start as Aurion. In **Do**, try `pay 2 marks to Lysara Vael`, `go to The Glass Harbor`, then `wait 1 day`. Payment requires a unique, co-located character and sufficient marks. Travel uses full place names and takes one day; waiting accepts 1–30 days. After time advances, the world clock updates faction pressures and may commit a world event. Rumors reach only plausible characters. Say and Story never trigger mechanics. Retry replaces narration without repeating events. Undo removes the last turn and its effects.
+Start as Aurion. In **Do**, try `pay 2 marks to Lysara Vael`, `go to The Glass Harbor`, then `wait 1 day`. Payment requires a unique, co-located character and sufficient marks. Travel uses place names. A walk inside a building takes minutes, a trip across a city takes hours, and a journey between cities takes days. Waiting accepts 1–30 days. After time advances, the world clock updates faction pressures and may commit a world event. Rumors reach only plausible characters. Say and Story never trigger mechanics. Retry replaces narration without repeating events. Undo removes the last turn and its effects.
 
 Open **Inspect turn** below the latest reply for balance, day, model, tools, sources, event IDs, and the latest world-clock tick. `/api/world-clock?storyId=` shows candidates, dice, the director pick, and committed events. Narration streams onto the play screen as it is written. The turn is saved only after a complete response and successful file commit. See `docs/GAP_LIST.md` for limitations.

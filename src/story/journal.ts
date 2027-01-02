@@ -30,6 +30,7 @@ export interface JournalEntry {
   actorId: string;
   replyId: string;
   receipt?: Receipt;
+  checks?: import("@/engine/types").CheckRecord[];
 }
 
 export interface InitialState { campaign: CampaignState; scene: SceneState; knowledge: KnowledgeRecord[] }
@@ -257,13 +258,16 @@ export function restoreScene(world: World, storyId: string, actor: string, place
       const playerOk = event.kind === "move" && p.entityId === actor ||
             event.kind === "transfer" && p.fromId === actor && p.resource === "marks" && Number.isSafeInteger(p.amount) &&
             p.toId !== actor && record.snapshot.scenes[0].participantIds.includes(String(p.toId)) ||
-            event.kind === "advance_calendar" && Number.isSafeInteger(p.days);
+            event.kind === "advance_calendar" && Number.isSafeInteger(p.days) ||
+            event.kind === "advance_time" && Number.isSafeInteger(p.minutes);
       const clockOk = (event.kind === "set_faction_state" || event.kind === "world_event" ||
             event.kind === "record_sim_tick" || event.kind === "set_knowledge") &&
-            events.some((item) => item.kind === "advance_calendar");
+            events.some((item) => item.kind === "advance_calendar" || item.kind === "advance_time");
       const storyOk = isNarratorStoryChange(p as unknown as ProposedChange, actor) || event.kind === "set_knowledge"
         || event.kind === "open_thread" || event.kind === "update_thread" || event.kind === "resolve_thread"
-        || event.kind === "record_promise" || event.kind === "resolve_promise";
+        || event.kind === "record_promise" || event.kind === "resolve_promise"
+        || event.kind === "equip_item" || event.kind === "set_condition" || event.kind === "record_check"
+        || event.kind === "advance_time";
       if (!(playerOk || clockOk || personaOk || storyOk)) throw invalid();
       record.snapshot = replayEvents(record.snapshot, [event]);
       record.events.push(event);

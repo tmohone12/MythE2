@@ -2,6 +2,7 @@ import { newId } from "@/world/ids";
 import {
   canSpeakOrAct,
   ensureCampaignPlayState,
+  statusOf,
   findCloseName,
   findPromise,
   findThread,
@@ -18,6 +19,8 @@ import {
 } from "./story-changes";
 import { EngineError, type EngineSnapshot, type LedgerEvent, type ProposedChange, type TurnProposal, type TurnRecord, type TurnResult } from "./types";
 import { validateSnapshot } from "./validate";
+import { formatClock } from "./travel";
+import { healthFromStatus, isHealthState, statusFromHealth } from "./sheet";
 
 function entity(snapshot: EngineSnapshot, id: string) {
   const found = snapshot.entities.find((item) => item.id === id);
@@ -63,6 +66,12 @@ export function validateChange(snapshot: EngineSnapshot, campaignId: string, cha
   if (change.kind === "advance_calendar") {
     if (!Number.isInteger(change.days) || change.days <= 0) {
       throw new EngineError("The calendar can only move forward by whole days.");
+    }
+    return;
+  }
+  if (change.kind === "advance_time") {
+    if (!Number.isInteger(change.minutes) || change.minutes <= 0 || change.minutes > 24 * 60) {
+      throw new EngineError("Time can only move forward by 1 to 1440 minutes.");
     }
     return;
   }
@@ -191,6 +200,9 @@ export function validateChange(snapshot: EngineSnapshot, campaignId: string, cha
     }
     if (!canSpeakOrAct(current, change.characterId)) throw new EngineError("A dead character cannot gain an item.");
     if (!change.itemId.trim() || !change.name.trim()) throw new EngineError("A gained item needs a stable id and name.");
+    if (change.quantity !== undefined && (!Number.isInteger(change.quantity) || change.quantity < 1 || change.quantity > 999)) {
+      throw new EngineError("Item quantity must be a whole number from 1 to 999.");
+    }
     const existing = snapshot.entities.find((item) => item.id === change.itemId);
     if (existing && existing.typeId !== "type-item") throw new EngineError("That item id belongs to another kind of record.");
     if (!existing) {
@@ -209,6 +221,32 @@ export function validateChange(snapshot: EngineSnapshot, campaignId: string, cha
     if (!held.some((item) => item.itemId === change.itemId) && !inventory.includes(change.itemId)) {
       throw new EngineError("That character does not hold that item.");
     }
+    if (change.quantity !== undefined && (!Number.isInteger(change.quantity) || change.quantity < 1)) {
+      throw new EngineError("A lost quantity must be a positive whole number.");
+    }
+    return;
+  }
+  if (change.kind === "equip_item") {
+    const holder = entity(snapshot, change.characterId);
+    if (snapshot.types.find((item) => item.id === holder.typeId)?.designation !== "character") {
+      throw new EngineError("Only a character can equip an item.");
+    }
+    const held = current.heldItems?.[change.characterId] ?? [];
+    if (!held.some((item) => item.itemId === change.itemId) && !(current.inventory[change.characterId] ?? []).includes(change.itemId)) {
+      throw new EngineError("That character does not hold that item.");
+    }
+    return;
+  }
+  if (change.kind === "set_condition") {
+    const target = entity(snapshot, change.entityId);
+    if (snapshot.types.find((item) => item.id === target.typeId)?.designation !== "character") {
+      throw new EngineError("Condition belongs to a character.");
+    }
+    if (!isHealthState(change.health)) throw new EngineError("Health must be healthy, hurt, badly hurt, incapacitated, or dead.");
+    return;
+  }
+  if (change.kind === "record_check") {
+    if (!change.check?.label || !Number.isInteger(change.check.roll)) throw new EngineError("A check needs a rolled result.");
     return;
   }
   if (change.kind === "open_thread") {
@@ -294,8 +332,20 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
   }
   if (change.kind === "advance_calendar") {
     current.calendarDay += change.days;
+    current.clockMinutes ??= 8 * 60;
     for (const scene of snapshot.scenes.filter((item) => item.campaignId === campaignId)) {
-      scene.timeLabel = `Day ${current.calendarDay}`;
+      scene.timeLabel = formatClock(current.calendarDay, current.clockMinutes);
+    }
+    return;
+  }
+  if (change.kind === "advance_time") {
+    current.clockMinutes = (current.clockMinutes ?? 8 * 60) + change.minutes;
+    while (current.clockMinutes >= 1440) {
+      current.clockMinutes -= 1440;
+      current.calendarDay += 1;
+    }
+    for (const scene of snapshot.scenes.filter((item) => item.campaignId === campaignId)) {
+      scene.timeLabel = formatClock(current.calendarDay, current.clockMinutes);
     }
     return;
   }
@@ -414,6 +464,7 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
   }
   if (change.kind === "set_status") {
     current.statuses![change.entityId] = change.status;
+    current.health![change.entityId] = healthFromStatus(change.status, current.health?.[change.entityId] ?? "healthy");
     const playerId = current.playerCharacterId;
     if (change.entityId === playerId) return;
     if (change.status === "missing" || change.status === "dead" || change.status === "imprisoned") {
@@ -452,7 +503,10 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
         sceneId: null,
         slug: change.slug,
         name: change.name.trim(),
-        fields: { explanation: change.description.trim() || change.name.trim() },
+        fields: {
+          explanation: change.description.trim() || change.name.trim(),
+          properties: change.properties?.trim() || "",
+        },
         lore: change.description.trim() || change.name.trim(),
       });
       current.createdIds!.push(change.itemId);
@@ -462,14 +516,50 @@ function applyChange(snapshot: EngineSnapshot, campaignId: string, change: Propo
       current.inventory[change.characterId].push(change.itemId);
     }
     current.heldItems![change.characterId] ??= [];
-    if (!current.heldItems![change.characterId].some((item) => item.itemId === change.itemId)) {
-      current.heldItems![change.characterId].push({ itemId: change.itemId, name: change.name.trim() });
+    const existingHeld = current.heldItems![change.characterId].find((item) => item.itemId === change.itemId);
+    if (existingHeld) {
+      existingHeld.quantity = (existingHeld.quantity ?? 1) + (change.quantity ?? 1);
+      if (change.description) existingHeld.description = change.description;
+      if (change.properties) existingHeld.properties = change.properties;
+      if (change.equipped) existingHeld.equipped = true;
+    } else {
+      current.heldItems![change.characterId].push({
+        itemId: change.itemId,
+        name: change.name.trim(),
+        description: change.description.trim(),
+        quantity: change.quantity ?? 1,
+        equipped: Boolean(change.equipped),
+        properties: change.properties?.trim() || "",
+      });
     }
     return;
   }
   if (change.kind === "lose_item") {
+    const held = current.heldItems![change.characterId] ?? [];
+    const currentItem = held.find((item) => item.itemId === change.itemId);
+    const remaining = (currentItem?.quantity ?? 1) - (change.quantity ?? currentItem?.quantity ?? 1);
+    if (currentItem && remaining > 0) {
+      currentItem.quantity = remaining;
+      return;
+    }
     current.inventory[change.characterId] = (current.inventory[change.characterId] ?? []).filter((id) => id !== change.itemId);
-    current.heldItems![change.characterId] = (current.heldItems![change.characterId] ?? []).filter((item) => item.itemId !== change.itemId);
+    current.heldItems![change.characterId] = held.filter((item) => item.itemId !== change.itemId);
+    return;
+  }
+  if (change.kind === "equip_item") {
+    current.heldItems![change.characterId] ??= [];
+    const item = current.heldItems![change.characterId].find((entry) => entry.itemId === change.itemId);
+    if (item) item.equipped = change.equipped;
+    return;
+  }
+  if (change.kind === "set_condition") {
+    current.health![change.entityId] = change.health;
+    if (change.injuries) current.injuries![change.entityId] = change.injuries.map((item) => item.trim()).filter(Boolean).slice(0, 6);
+    if (change.effects) current.effects![change.entityId] = change.effects.map((item) => item.trim()).filter(Boolean).slice(0, 6);
+    current.statuses![change.entityId] = statusFromHealth(change.health, statusOf(current, change.entityId));
+    return;
+  }
+  if (change.kind === "record_check") {
     return;
   }
   if (change.kind === "open_thread") {

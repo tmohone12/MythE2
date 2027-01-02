@@ -108,6 +108,25 @@ export interface CharacterBond {
 export interface HeldItem {
   itemId: string;
   name: string;
+  description?: string;
+  quantity?: number;
+  equipped?: boolean;
+  properties?: string;
+}
+
+export type HealthState = "healthy" | "hurt" | "badly_hurt" | "incapacitated" | "dead";
+
+export interface CheckRecord {
+  skill: string;
+  difficulty: string;
+  target: number;
+  stakes: string;
+  roll: number;
+  modifier: number;
+  total: number;
+  tier: "critical_failure" | "failure" | "mixed" | "success" | "critical";
+  label: string;
+  seed: string;
 }
 
 export type ThreadKind = "quest" | "mystery" | "goal" | "other";
@@ -167,6 +186,14 @@ export interface CampaignState {
   threads?: StoryThread[];
   /** Promises and agreements tracked during this playthrough. */
   promises?: StoryPromise[];
+  /** Minutes into the current campaign day. Missing means morning. */
+  clockMinutes?: number;
+  /** Fine-grained health. Missing keys follow status. */
+  health?: Record<string, HealthState>;
+  injuries?: Record<string, string[]>;
+  effects?: Record<string, string[]>;
+  skillCatalog?: string[];
+  checksEnabled?: boolean;
 }
 
 export interface SceneState {
@@ -191,6 +218,7 @@ export interface EngineSnapshot {
 export type ProposedChange =
   | { kind: "transfer"; fromId: string; toId: string; resource: string; amount: number }
   | { kind: "advance_calendar"; days: number }
+  | { kind: "advance_time"; minutes: number; daysRolled?: number }
   | { kind: "move"; entityId: string; locationId: string }
   | {
       kind: "update_entity";
@@ -274,12 +302,34 @@ export type ProposedChange =
       slug: string;
       name: string;
       description: string;
+      quantity?: number;
+      equipped?: boolean;
+      properties?: string;
     }
   | {
       kind: "lose_item";
       characterId: string;
       itemId: string;
       name: string;
+      quantity?: number;
+    }
+  | {
+      kind: "equip_item";
+      characterId: string;
+      itemId: string;
+      name: string;
+      equipped: boolean;
+    }
+  | {
+      kind: "set_condition";
+      entityId: string;
+      health: HealthState;
+      injuries?: string[];
+      effects?: string[];
+    }
+  | {
+      kind: "record_check";
+      check: CheckRecord;
     }
   | {
       kind: "open_thread";
@@ -310,6 +360,7 @@ export type ProposedChange =
       what: string;
       dueLabel: string;
       dueDay: number | null;
+      dueInDays?: number | null;
     }
   | {
       kind: "resolve_promise";

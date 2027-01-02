@@ -1,6 +1,10 @@
 import type { GmTools } from "@/engine/gm";
 import type { CharacterStatus, PromiseStatus, ProposedChange, RelationshipType, ThreadKind } from "@/engine/types";
 import { isCharacterStatus, isPromiseStatus, isRelationshipType, isThreadKind } from "@/engine/story-changes";
+import { isHealthState } from "@/engine/sheet";
+import { resolvePlaceMatches } from "@/engine/travel";
+import { isCheckDifficulty, resolveCheck, type CheckResult } from "@/engine/checks";
+import type { EngineRecord } from "@/engine/types";
 import { isPersonaStateKey, PERSONA_STATE_LIMITS } from "@/world/persona";
 import { NarratorError } from "./providers";
 
@@ -11,6 +15,9 @@ Speak as each present character from that character's persona, voice, motives, m
 A character's private secrets may guide how they act. Never narrate a secret to the player, and never give one character another character's secret.
 Change mood, current goal, or disposition only through the update tool. Generated prose never writes state.
 Use lasting-change tools sparingly, only when the story truly creates a person or place, moves someone, changes life or captivity, records a bond, a learned fact, an item gained or lost, a thread, or a promise. Prefer existing records. Dead characters cannot speak or act.
+Any player relocation must go through the move tool before you narrate arrival. Do not describe the player reaching a new place unless that move is already saved. Code decides the destination and how long the trip takes.
+When the player attempts something risky, call request_check with the skill, difficulty, and stakes. Narrate the returned result. Do not invent the dice.
+Record a promise with due text and, when the due is descriptive, dueInDays relative to today: 0 today, 1 tomorrow.
 When introducing a character, race, culture, and bloodlines are optional. Omit them unless the story established them. Never default to the player's race, culture, or bloodline, and never invent a new race, culture, or bloodline. Fill in role when it is obvious.
 Open a thread for a quest, mystery, or goal. Update or resolve it when it changes. Record a promise when someone agrees to do something: who promised whom, what, and by when in story time.`;
 
@@ -65,11 +72,14 @@ export const GM_TOOL_FALLBACK = `When a tool is necessary, return one JSON objec
 {"tool":"set_status","character":"","status":"alive|injured|dead|missing|imprisoned"} changes a character's status.
 {"tool":"set_relationship","from":"","to":"","type":"ally|friend|kin|rival|enemy|lover|servant|patron|acquaintance|other","disposition":""} records how one character stands toward another.
 {"tool":"record_fact","holder":"","statement":"","subject":null,"believedTrue":true,"visibility":"holder|public"} records a lasting fact.
-{"tool":"record_item","character":"","name":"","gained":true,"description":""} records an item gained or lost.
+{"tool":"record_item","character":"","name":"","gained":true,"description":"","quantity":1,"properties":""} records an item gained or lost.
+{"tool":"equip_item","character":"","name":"","equipped":true} equips or puts away a held item.
+{"tool":"set_condition","character":"","health":"healthy|hurt|badly_hurt|incapacitated|dead","injuries":[],"effects":[]} sets health, injuries, and effects such as poisoned.
+{"tool":"request_check","skill":"","difficulty":"easy|moderate|hard|extreme","stakes":""} asks code to roll a risky attempt. Narrate the returned tier.
 {"tool":"open_thread","title":"","kind":"quest|mystery|goal|other","summary":"","characters":[],"place":""} opens a quest, mystery, or goal.
 {"tool":"update_thread","thread":"","summary":"","characters":[],"place":""} updates an open thread.
 {"tool":"resolve_thread","thread":"","outcome":""} resolves a thread.
-{"tool":"record_promise","from":"","to":"","what":"","due":"","dueDay":null} records who promised whom what, and by when in story time.
+{"tool":"record_promise","from":"","to":"","what":"","due":"","dueDay":null,"dueInDays":null} records who promised whom what, and by when. If due is descriptive, also set dueInDays from today.
 {"tool":"resolve_promise","promise":"","status":"kept|broken|released"} closes a promise.
 Never mix tool requests with narration.`;
 
@@ -257,7 +267,7 @@ export const GM_NATIVE_TOOLS = [
     type: "function" as const,
     function: {
       name: "record_item",
-      description: "Record an item gained or lost.",
+      description: "Record an item gained or lost. Quantity defaults to 1.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -267,6 +277,9 @@ export const GM_NATIVE_TOOLS = [
           name: { type: "string" },
           gained: { type: "boolean" },
           description: { type: "string" },
+          quantity: { type: "number" },
+          properties: { type: "string" },
+          equipped: { type: "boolean" },
         },
       },
     },
@@ -328,7 +341,7 @@ export const GM_NATIVE_TOOLS = [
     type: "function" as const,
     function: {
       name: "record_promise",
-      description: "Record a promise or agreement: who promised whom what, and by when in story time.",
+      description: "Record a promise or agreement: who promised whom what, and by when in story time. When due is descriptive, also fill dueInDays relative to the current world day: 0 today, 1 tomorrow.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -337,8 +350,61 @@ export const GM_NATIVE_TOOLS = [
           from: { type: "string" },
           to: { type: "string" },
           what: { type: "string" },
-          due: { type: "string", description: "Story-time due text, such as Day 3 or before dusk." },
-          dueDay: { type: ["number", "null"], description: "Optional campaign day when the promise is due." },
+          due: { type: "string", description: "Story-time due text, such as Day 3 or before sunset tomorrow." },
+          dueDay: { type: ["number", "null"], description: "Optional absolute campaign day when the promise is due." },
+          dueInDays: { type: ["number", "null"], description: "Optional days from the current world day. Use 0 for today and 1 for tomorrow when due is descriptive." },
+        },
+      },
+    },
+  },
+  {
+    type: "function" as const,
+    function: {
+      name: "equip_item",
+      description: "Equip a held item or put it away.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        required: ["character", "name", "equipped"],
+        properties: {
+          character: { type: "string" },
+          name: { type: "string" },
+          equipped: { type: "boolean" },
+        },
+      },
+    },
+  },
+  {
+    type: "function" as const,
+    function: {
+      name: "set_condition",
+      description: "Set health and free-text injuries or effects. Tied to the character's play status.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        required: ["character", "health"],
+        properties: {
+          character: { type: "string" },
+          health: { type: "string", description: "healthy, hurt, badly_hurt, incapacitated, or dead" },
+          injuries: { type: "array", items: { type: "string" } },
+          effects: { type: "array", items: { type: "string" } },
+        },
+      },
+    },
+  },
+  {
+    type: "function" as const,
+    function: {
+      name: "request_check",
+      description: "Ask code to roll a risky attempt. Use the returned tier. Do not invent the dice.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        required: ["skill", "difficulty", "stakes"],
+        properties: {
+          skill: { type: "string" },
+          difficulty: { type: "string", description: "easy, moderate, hard, extreme, or a number from 5 to 25" },
+          stakes: { type: "string" },
         },
       },
     },
@@ -388,7 +454,8 @@ function isStoryUpdate(change: unknown): boolean {
   return kind === "create_character" || kind === "create_place" || kind === "move" || kind === "set_status"
     || kind === "set_relationship" || kind === "set_knowledge" || kind === "gain_item" || kind === "lose_item"
     || kind === "open_thread" || kind === "update_thread" || kind === "resolve_thread"
-    || kind === "record_promise" || kind === "resolve_promise";
+    || kind === "record_promise" || kind === "resolve_promise"
+    || kind === "equip_item" || kind === "set_condition" || kind === "record_check";
 }
 
 export interface IntroduceContext {
@@ -437,7 +504,15 @@ export function sceneTools(
   outcomes: unknown[],
   presentIds: string[] = [],
   introduce: IntroduceContext = {},
+  checks: {
+    record?: EngineRecord;
+    actorId?: string;
+    seed?: string;
+    enabled?: boolean;
+    reuse?: CheckResult[];
+  } = {},
 ) {
+  const rolled: CheckResult[] = [...(checks.reuse ?? [])];
   const sources = new Set<string>();
   const calls: string[] = [];
   const proposed: ProposedChange[] = [];
@@ -572,10 +647,24 @@ export function sceneTools(
         }]);
       }
       if (tool === "move_character" && only("character", "place")) {
+        const entityId = resolveId(text(body.character), "character");
+        const placeQuery = text(body.place);
+        const snapshot = checks.record?.snapshot;
+        const scopeId = snapshot?.campaigns[0]?.locations[entityId] ?? null;
+        const matches = snapshot ? resolvePlaceMatches(snapshot, placeQuery, scopeId) : [];
+        if (snapshot && matches.length !== 1) {
+          return {
+            error: matches.length
+              ? "That place name is ambiguous. Ask the player or pick one of the options."
+              : "No unique place matches that name. Ask the player or use a full place name.",
+            options: matches.map((place) => place.name),
+          };
+        }
+        const locationId = matches[0]?.id ?? resolveId(placeQuery, "place");
         return approve([{
           kind: "move",
-          entityId: resolveId(text(body.character), "character"),
-          locationId: resolveId(text(body.place), "place"),
+          entityId,
+          locationId,
         }]);
       }
       if (tool === "set_status" && only("character", "status") && isCharacterStatus(text(body.status))) {
@@ -607,10 +696,11 @@ export function sceneTools(
           visibility: body.visibility === "public" ? "public" : "holder",
         }]);
       }
-      if (tool === "record_item" && only("character", "name", "gained", "description")) {
+      if (tool === "record_item" && only("character", "name", "gained", "description", "quantity", "properties", "equipped")) {
         const characterId = resolveId(text(body.character), "character");
+        const quantity = typeof body.quantity === "number" && Number.isInteger(body.quantity) ? body.quantity : 1;
         if (body.gained === false) {
-          return approve([{ kind: "lose_item", characterId, itemId: "", name: text(body.name) }]);
+          return approve([{ kind: "lose_item", characterId, itemId: "", name: text(body.name), quantity }]);
         }
         return approve([{
           kind: "gain_item",
@@ -619,7 +709,48 @@ export function sceneTools(
           slug: "",
           name: text(body.name),
           description: text(body.description),
+          quantity,
+          properties: text(body.properties),
+          equipped: body.equipped === true,
         }]);
+      }
+      if (tool === "equip_item" && only("character", "name", "equipped")) {
+        return approve([{
+          kind: "equip_item",
+          characterId: resolveId(text(body.character), "character"),
+          itemId: "",
+          name: text(body.name),
+          equipped: body.equipped !== false,
+        }]);
+      }
+      if (tool === "set_condition" && only("character", "health", "injuries", "effects") && isHealthState(text(body.health).replace(/ /g, "_"))) {
+        const injuries = Array.isArray(body.injuries) ? body.injuries.filter((item): item is string => typeof item === "string") : undefined;
+        const effects = Array.isArray(body.effects) ? body.effects.filter((item): item is string => typeof item === "string") : undefined;
+        return approve([{
+          kind: "set_condition",
+          entityId: resolveId(text(body.character), "character"),
+          health: text(body.health).replace(/ /g, "_") as import("@/engine/types").HealthState,
+          injuries,
+          effects,
+        }]);
+      }
+      if (tool === "request_check" && only("skill", "difficulty", "stakes")) {
+        if (checks.enabled === false) return { skipped: true, reason: "Checks are turned off for this story." };
+        if (checks.reuse?.length) return checks.reuse[0];
+        if (!checks.record || !checks.actorId || !checks.seed) deny();
+        const difficultyRaw = text(body.difficulty) || "moderate";
+        const difficulty = isCheckDifficulty(difficultyRaw) ? difficultyRaw : Number(difficultyRaw);
+        const result = resolveCheck({
+          snapshot: checks.record.snapshot,
+          campaign: checks.record.snapshot.campaigns[0],
+          actorId: checks.actorId,
+          request: { skill: text(body.skill), difficulty: difficulty as "moderate", stakes: text(body.stakes) },
+          seed: checks.seed,
+          index: rolled.length,
+        });
+        rolled.push(result);
+        approve([{ kind: "record_check", check: result }]);
+        return result;
       }
       if (tool === "open_thread" && only("title", "kind", "summary", "characters", "place") && isThreadKind(text(body.kind) || "other")) {
         const characterIds = Array.isArray(body.characters)
@@ -654,8 +785,9 @@ export function sceneTools(
           outcome: text(body.outcome),
         }]);
       }
-      if (tool === "record_promise" && only("from", "to", "what", "due", "dueDay")) {
+      if (tool === "record_promise" && only("from", "to", "what", "due", "dueDay", "dueInDays")) {
         const dueDay = typeof body.dueDay === "number" && Number.isInteger(body.dueDay) ? body.dueDay : null;
+        const dueInDays = typeof body.dueInDays === "number" && Number.isInteger(body.dueInDays) ? body.dueInDays : null;
         return approve([{
           kind: "record_promise",
           id: "",
@@ -664,6 +796,7 @@ export function sceneTools(
           what: text(body.what),
           dueLabel: text(body.due),
           dueDay,
+          dueInDays,
         }]);
       }
       if (tool === "resolve_promise" && only("promise", "status") && isPromiseStatus(text(body.status)) && text(body.status) !== "open") {
@@ -679,5 +812,5 @@ export function sceneTools(
     }
     return deny();
   }
-  return { invoke, sources, calls, proposed, warnings, get omitted() { return omitted; } };
+  return { invoke, sources, calls, proposed, warnings, checks: rolled, get omitted() { return omitted; } };
 }

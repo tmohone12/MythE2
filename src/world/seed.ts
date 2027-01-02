@@ -200,6 +200,8 @@ export function createSampleWorld(): World {
         house: "house-vael",
         faction: "faction-vael",
         home: "place-emberhold",
+        inventory: ["item-blade"],
+        skills: "Athletics trained, Persuasion trained, Lore trained, Insight novice",
         persona: "Proud, careful, and slow to anger. He treats courtesy as armor and watches more than he boasts.",
         voice: "Formal and measured. He avoids slang and keeps a High Valyrian cadence. Sample: \"A promise is not a courtesy. It is a debt the fire keeps.\"",
         motives: "Prove that High Valyrian pride can survive among people who do not kneel, and keep House Vael's name intact.",

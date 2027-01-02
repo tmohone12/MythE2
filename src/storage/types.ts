@@ -98,6 +98,17 @@ export interface SceneView {
     chapters: JournalChapterView[];
     arcSummary: string;
   };
+  sheet?: {
+    name: string;
+    health: string;
+    injuries: string[];
+    effects: string[];
+    skills: string;
+    marks: number;
+    carrying: string;
+    items: { name: string; quantity: number; equipped: boolean; description: string }[];
+  };
+  checks?: import("@/engine/types").CheckRecord[];
 }
 
 export const EMPTY_KEYS: NarratorKeys = {

@@ -25,6 +25,9 @@ export const STORY_CHANGE_KINDS = [
   "set_relationship",
   "gain_item",
   "lose_item",
+  "equip_item",
+  "set_condition",
+  "record_check",
   "open_thread",
   "update_thread",
   "resolve_thread",
@@ -45,6 +48,9 @@ export const STORY_CHANGE_CAPS = {
   set_knowledge: 3,
   gain_item: 3,
   lose_item: 3,
+  equip_item: 3,
+  set_condition: 3,
+  record_check: 2,
   open_thread: 2,
   update_thread: 3,
   resolve_thread: 2,
@@ -105,6 +111,19 @@ export function ensureCampaignPlayState(campaign: CampaignState): CampaignState 
   campaign.heldItems ??= {};
   campaign.threads ??= [];
   campaign.promises ??= [];
+  campaign.clockMinutes ??= 8 * 60;
+  campaign.health ??= {};
+  campaign.injuries ??= {};
+  campaign.effects ??= {};
+  campaign.heldItems ??= {};
+  for (const [characterId, itemIds] of Object.entries(campaign.inventory ?? {})) {
+    campaign.heldItems[characterId] ??= [];
+    for (const itemId of itemIds) {
+      if (!campaign.heldItems[characterId].some((item) => item.itemId === itemId)) {
+        campaign.heldItems[characterId].push({ itemId, name: itemId, quantity: 1, equipped: false });
+      }
+    }
+  }
   return campaign;
 }
 
@@ -114,7 +133,8 @@ export function statusOf(campaign: CampaignState, entityId: string): CharacterSt
 }
 
 export function canSpeakOrAct(campaign: CampaignState, entityId: string): boolean {
-  return statusOf(campaign, entityId) !== "dead";
+  if (statusOf(campaign, entityId) === "dead") return false;
+  return campaign.health?.[entityId] !== "incapacitated" && campaign.health?.[entityId] !== "dead";
 }
 
 export function normalizeName(value: string): string {
@@ -335,6 +355,9 @@ export function changeLabel(change: ProposedChange, snapshot: EngineSnapshot, ac
   if (change.kind === "set_knowledge") return `Learned: ${change.statement.length > 48 ? `${change.statement.slice(0, 45)}…` : change.statement}`;
   if (change.kind === "gain_item") return `Gained: ${change.name}`;
   if (change.kind === "lose_item") return `Lost: ${change.name}`;
+  if (change.kind === "equip_item") return `${change.equipped ? "Equipped" : "Put away"}: ${change.name}`;
+  if (change.kind === "set_condition") return `${nameOf(change.entityId)} is ${change.health.replace(/_/g, " ")}`;
+  if (change.kind === "record_check") return change.check.label;
   if (change.kind === "open_thread") return `New thread: ${change.title}`;
   if (change.kind === "update_thread") {
     const title = snapshot.campaigns[0]?.threads?.find((item) => item.id === change.threadId)?.title ?? change.threadId;
@@ -352,6 +375,7 @@ export function changeLabel(change: ProposedChange, snapshot: EngineSnapshot, ac
   if (change.kind === "update_entity") return `${nameOf(change.entityId)} changed`;
   if (change.kind === "transfer") return `Paid ${change.amount} ${change.resource}`;
   if (change.kind === "advance_calendar") return `Waited ${change.days} day${change.days === 1 ? "" : "s"}`;
+  if (change.kind === "advance_time") return change.minutes >= 60 ? `Time passed: ${Math.round(change.minutes / 60)} hour${change.minutes >= 120 ? "s" : ""}` : `Time passed: ${change.minutes} minutes`;
   return change.kind.replace(/_/g, " ");
 }
 
@@ -361,7 +385,8 @@ export function changeTarget(change: ProposedChange): { id: string; slug?: strin
   if (change.kind === "set_status") return { id: change.entityId };
   if (change.kind === "set_relationship") return { id: change.fromId };
   if (change.kind === "set_knowledge") return { id: change.holderId };
-  if (change.kind === "gain_item" || change.kind === "lose_item") return { id: change.itemId };
+  if (change.kind === "gain_item" || change.kind === "lose_item" || change.kind === "equip_item") return { id: change.itemId };
+  if (change.kind === "set_condition") return { id: change.entityId };
   if (change.kind === "update_entity") return { id: change.entityId };
   if (change.kind === "open_thread") return { id: change.id };
   if (change.kind === "update_thread" || change.kind === "resolve_thread") return { id: change.threadId };

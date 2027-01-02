@@ -103,7 +103,7 @@ export async function readPlayOverlay(tx: StoryIO, id: string): Promise<PlayReco
 export function chipsFromEntry(entry: JournalEntry, snapshot: import("@/engine/types").EngineSnapshot, actorId: string, storyId: string): ChangeChip[] {
   const created = new Set(snapshot.campaigns[0]?.createdIds ?? []);
   return entry.events
-    .filter((event) => ["create_character", "create_place", "move", "set_status", "set_relationship", "set_knowledge", "gain_item", "lose_item", "update_entity", "open_thread", "update_thread", "resolve_thread", "record_promise", "resolve_promise"].includes(event.kind))
+    .filter((event) => ["create_character", "create_place", "move", "set_status", "set_relationship", "set_knowledge", "gain_item", "lose_item", "equip_item", "set_condition", "record_check", "update_entity", "open_thread", "update_thread", "resolve_thread", "record_promise", "resolve_promise"].includes(event.kind))
     .map((event) => {
       const change = event.payload as unknown as import("@/engine/types").ProposedChange;
       const target = changeTarget(change);
@@ -212,15 +212,28 @@ export async function saveSceneFiles(tx: StoryIO, world: World, story: StoryReco
     const mechanical = last.events.filter((event) =>
       (event.kind === "move" && event.payload.entityId === actor.id) ||
       event.kind === "transfer" ||
-      event.kind === "advance_calendar");
-    const storyMovement = !!action && action.role === "player" && action.action_mode === "story"
+      event.kind === "advance_calendar" ||
+      event.kind === "advance_time");
+    const playerMoves = mechanical.filter(event => event.kind === "move" && event.payload.entityId === actor.id);
+    const tools = last.receipt?.tools ?? [];
+    const travelOnly = mechanical.length > 0 && mechanical.every(event =>
+      (event.kind === "move" && event.payload.entityId === actor.id) ||
+      event.kind === "advance_calendar" ||
+      event.kind === "advance_time");
+    const narratorTravel = !!action && action.role === "player" && isActionMode(action.action_mode)
       && messages.length === old.length + 2
-      && mechanical.length <= STORY_CHANGE_CAPS.move
-      && mechanical.every(event => event.kind === "move" && event.payload.entityId === actor.id)
-      && (last.receipt?.tools ?? []).some(tool => tool === "move_character" || tool === "update");
-    // In Story mode the player can direct their character to another place.
-    if (mechanical.length && !storyMovement) {
+      && playerMoves.length > 0
+      && playerMoves.length <= STORY_CHANGE_CAPS.move
+      && travelOnly
+      && tools.some(tool => tool === "move_character" || tool === "update");
+    // The GM move tool may relocate the player in Do, Say, or Story. Do-mode shortcuts still match run_rule.
+    if (mechanical.length && !narratorTravel) {
       if (!action || action.role !== "player" || action.action_mode !== "do" || messages.length !== old.length + 2) throw new SceneConflictError();
+      const before = restoreScene(world, story.id, actor.id, last.origin, earlier, initial, overlay);
+      const gm = createGM(before, campaign.id, actor.id);
+      const rules = gm.run_rule(action.content.replace(/^You /, ""));
+      if (!isDeepStrictEqual(rules, mechanical.map(event => event.payload))) throw new SceneConflictError();
+    } else if (narratorTravel && action?.action_mode === "do" && tools.includes("run_rule") && !tools.includes("move_character")) {
       const before = restoreScene(world, story.id, actor.id, last.origin, earlier, initial, overlay);
       const gm = createGM(before, campaign.id, actor.id);
       const rules = gm.run_rule(action.content.replace(/^You /, ""));

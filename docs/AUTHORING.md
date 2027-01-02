@@ -8,6 +8,8 @@ Places nest through `parent`. Build them top-down: create Westeros, then Crownla
 
 Raven may author opening threads and promises on `story.start.threads` and `story.start.promises`. Older packages may omit both. During play the narrator opens, updates, and resolves threads and records promises through tools. Code validates them.
 
+Raven may also author character `skills`, starting `inventory`, item `properties`, place `travelDays`, `story.skills`, and `story.checksEnabled`. Older stories without those fields still load. Travel time, inventory, health, and dice stay in engine code.
+
 ## CLI
 
 From the repository root, after `npm install`:

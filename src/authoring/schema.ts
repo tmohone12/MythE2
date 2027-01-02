@@ -216,6 +216,8 @@ export const STORY_JSON_SCHEMA = {
           description: `IDs of world files that represent factions. Reserved type id ${FACTION_TYPE_ID}.`,
         },
         artDirection: { $ref: "#/$defs/ArtDirection" },
+        skills: { type: "array", items: { type: "string" }, description: "Optional skill names. Older packages use Athletics, Stealth, Persuasion, Insight, Lore, and Craft." },
+        checksEnabled: { type: "boolean", description: "When false, ability checks are skipped. Older packages leave checks on." },
         start: { $ref: "#/$defs/StoryStart" },
       },
     },
