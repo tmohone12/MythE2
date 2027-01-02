@@ -1,4 +1,6 @@
 import { resolveTravelDestination } from "@/story/context";
+import { travelCost, resolvePlaceName } from "./travel";
+import { isHealthState } from "./sheet";
 import type { FieldDef, World } from "@/world/types";
 import { newId } from "@/world/ids";
 import { commitProposal } from "./apply";
@@ -78,6 +80,16 @@ function matchesQuery(query: string, haystack: string): boolean {
   if (hay.includes(needle)) return true;
   const tokens = needle.split(" ").filter(Boolean);
   return tokens.length > 0 && tokens.every((token) => hay.includes(token));
+}
+
+export function parseDueInDays(label: string): number | null {
+  const text = label.trim().toLowerCase();
+  if (!text) return null;
+  if (/\btoday\b|\btonight\b|\bsunset\b|\bdusk\b/.test(text) && !/\btomorrow\b/.test(text)) return 0;
+  if (/\btomorrow\b/.test(text)) return 1;
+  const numbered = /\bin\s+(\d+)\s+days?\b/.exec(text) ?? /\b(\d+)\s+days?\b/.exec(text);
+  if (numbered) return Number(numbered[1]);
+  return null;
 }
 
 function normalizeCommand(value: string): string {
@@ -240,6 +252,15 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
       return;
     }
 
+    if (kind === "advance_time") {
+      assertOnlyKeys(change, ["kind", "minutes", "daysRolled"], "advance_time");
+      const minutes = change.minutes;
+      if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+        throw new EngineError("Time can only advance by 1 to 1440 minutes.");
+      }
+      return;
+    }
+
     if (kind === "move") {
       assertOnlyKeys(change, MOVE_KEYS, "move");
       const entityId = requireString(change.entityId, "A move needs an entityId.");
@@ -342,7 +363,7 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
     }
 
     if (kind === "gain_item") {
-      assertOnlyKeys(change, ["kind", "characterId", "itemId", "slug", "name", "description"], "gain_item");
+      assertOnlyKeys(change, ["kind", "characterId", "itemId", "slug", "name", "description", "quantity", "equipped", "properties"], "gain_item");
       requireString(change.characterId, "A gained item needs a character.");
       requireString(change.itemId, "A gained item needs an item id.");
       requireString(change.slug, "A gained item needs a slug.");
@@ -352,10 +373,32 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
     }
 
     if (kind === "lose_item") {
-      assertOnlyKeys(change, ["kind", "characterId", "itemId", "name"], "lose_item");
+      assertOnlyKeys(change, ["kind", "characterId", "itemId", "name", "quantity"], "lose_item");
       requireString(change.characterId, "A lost item needs a character.");
       requireString(change.itemId, "A lost item needs an item id.");
       requireString(change.name, "A lost item needs a name.");
+      return;
+    }
+
+    if (kind === "equip_item") {
+      assertOnlyKeys(change, ["kind", "characterId", "itemId", "name", "equipped"], "equip_item");
+      requireString(change.characterId, "An equipped item needs a character.");
+      requireString(change.itemId, "An equipped item needs an item id.");
+      requireString(change.name, "An equipped item needs a name.");
+      if (typeof change.equipped !== "boolean") throw new EngineError("Equip needs true or false.");
+      return;
+    }
+
+    if (kind === "set_condition") {
+      assertOnlyKeys(change, ["kind", "entityId", "health", "injuries", "effects"], "set_condition");
+      requireString(change.entityId, "A condition change needs a character.");
+      if (!isHealthState(change.health)) throw new EngineError("Health must be healthy, hurt, badly hurt, incapacitated, or dead.");
+      return;
+    }
+
+    if (kind === "record_check") {
+      assertOnlyKeys(change, ["kind", "check"], "record_check");
+      if (!change.check || typeof change.check !== "object") throw new EngineError("A check needs a result.");
       return;
     }
 
@@ -383,7 +426,7 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
       return;
     }
     if (kind === "record_promise") {
-      assertOnlyKeys(change, ["kind", "id", "fromId", "toId", "what", "dueLabel", "dueDay"], "record_promise");
+      assertOnlyKeys(change, ["kind", "id", "fromId", "toId", "what", "dueLabel", "dueDay", "dueInDays"], "record_promise");
       requireString(change.id, "A promise needs an id.");
       requireString(change.fromId, "A promise needs who promised.");
       requireString(change.toId, "A promise needs who received it.");
@@ -540,6 +583,16 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
         description: change.description ?? "",
       };
     }
+    if (change.kind === "move") {
+      const named = resolvePlaceName(snapshot, change.locationId, campaign!.locations[change.entityId] ?? null);
+      return named ? { ...change, locationId: named.id } : change;
+    }
+    if (change.kind === "equip_item") {
+      const held = campaign!.heldItems?.[change.characterId] ?? [];
+      const byName = held.find((item) => item.itemId === change.itemId || item.name.toLowerCase() === change.name.trim().toLowerCase());
+      if (!byName) throw new EngineError("That character does not hold that item.");
+      return { ...change, itemId: byName.itemId, name: byName.name };
+    }
     if (change.kind === "lose_item") {
       const held = campaign!.heldItems?.[change.characterId] ?? [];
       const inventory = campaign!.inventory[change.characterId] ?? [];
@@ -557,7 +610,9 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
       return { ...change, threadId: thread.id };
     }
     if (change.kind === "record_promise") {
-      return { ...change, id: change.id?.trim() || newId("promise") };
+      const relative = typeof change.dueInDays === "number" && Number.isInteger(change.dueInDays) ? change.dueInDays : parseDueInDays(change.dueLabel);
+      const dueDay = relative !== null ? campaign!.calendarDay + relative : change.dueDay;
+      return { ...change, id: change.id?.trim() || newId("promise"), dueDay, dueInDays: relative };
     }
     if (change.kind === "resolve_promise") {
       const promise = findPromise(campaign!, change.promiseId);
@@ -684,6 +739,29 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
     return matches[0] ?? null;
   }
 
+  function travelTimeChanges(fromId: string, toId: string): ProposedChange[] {
+    if (!fromId || fromId === toId) return [];
+    const cost = travelCost(snapshot, fromId, toId);
+    const next: ProposedChange[] = [];
+    if (cost.days > 0) next.push({ kind: "advance_calendar", days: cost.days });
+    if (cost.minutes > 0) {
+      const clock = campaign?.clockMinutes ?? 8 * 60;
+      next.push({ kind: "advance_time", minutes: cost.minutes, daysRolled: Math.floor((clock + cost.minutes) / 1440) });
+    }
+    return next;
+  }
+
+  function expandPlayerTravel(changes: ProposedChange[]): ProposedChange[] {
+    const next: ProposedChange[] = [];
+    for (const change of changes) {
+      next.push(change);
+      if (change.kind !== "move" || change.entityId !== actorId) continue;
+      if (changes.some((item) => item.kind === "advance_calendar" || item.kind === "advance_time")) continue;
+      next.push(...travelTimeChanges(campaign?.locations[actorId] ?? "", change.locationId));
+    }
+    return next;
+  }
+
   function runRule(text: string): ProposedChange[] {
     if (typeof text !== "string") throw new EngineError("A rule command must be text.");
     const raw = text.trim();
@@ -699,10 +777,7 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
         entityId: actorId,
         locationId: destination.id,
       };
-      const changes: ProposedChange[] = [change];
-      if (campaign?.locations[actorId] !== destination.id) {
-        changes.push({ kind: "advance_calendar", days: 1 });
-      }
+      const changes: ProposedChange[] = [change, ...travelTimeChanges(campaign?.locations[actorId] ?? "", destination.id)];
       dryRun(changes);
       return changes;
     }
@@ -747,7 +822,7 @@ export function createGM(record: EngineRecord, campaignId: string, actorId: stri
         throw new EngineError("Each change must be an object.");
       }
     }
-    const completed = (changes as ProposedChange[]).map((change) => completeStoryChange(change));
+    const completed = expandPlayerTravel((changes as ProposedChange[]).map((change) => completeStoryChange(change)));
     assertStoryCaps(completed, actorId);
     for (const change of completed as unknown[]) {
       validateChangeShape(change);

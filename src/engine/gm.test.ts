@@ -361,7 +361,10 @@ describe("GM update validation", () => {
     const changes: ProposedChange[] = [
       { kind: "move", entityId: "char-aurion", locationId: "place-highcairn" },
     ];
-    expect(gm.update(changes)).toEqual(changes);
+    expect(gm.update(changes)).toEqual([
+      ...changes,
+      { kind: "advance_calendar", days: 1 },
+    ]);
     expect(record).toEqual(before);
   });
 

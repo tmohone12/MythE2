@@ -67,6 +67,8 @@ export function parseManifest(raw: unknown): StoryManifest {
     tense: typeof story.tense === "string" ? story.tense : "",
     contentStyle: typeof story.contentStyle === "string" ? story.contentStyle : "",
     artDirection: normalizeArtDirection(story.artDirection),
+    ...(Array.isArray(story.skills) ? { skills: story.skills.filter((item) => typeof item === "string") } : {}),
+    ...(typeof story.checksEnabled === "boolean" ? { checksEnabled: story.checksEnabled } : {}),
     start: {
       ...story.start,
       threads: Array.isArray(story.start?.threads) ? story.start.threads : [],

@@ -233,12 +233,19 @@ async function runSceneOnce(
     const playerEntity = record.snapshot.entities.find((item) => item.id === actor);
     const raceId = typeof playerEntity?.fields.race === "string" ? playerEntity.fields.race : "";
     const cultureId = typeof playerEntity?.fields.culture === "string" ? playerEntity.fields.culture : "";
+    const previousChecks = retry ? previous?.checks : undefined;
     const dispatch = sceneTools(gm, view, changes, outcomes, compiled.participants, {
       playerRaceId: raceId,
       playerCultureId: cultureId,
       playerRaceName: record.snapshot.entities.find((item) => item.id === raceId)?.name,
       playerCultureName: record.snapshot.entities.find((item) => item.id === cultureId)?.name,
       mentionedText: `${action} ${input.history.map((item) => item.content).join(" ")}`,
+    }, {
+      record,
+      actorId: actor,
+      seed: `${record.snapshot.campaigns[0].simSeed}|${replyId}`,
+      enabled: input.story?.checksEnabled !== false && record.snapshot.campaigns[0].checksEnabled !== false,
+      reuse: previousChecks,
     });
     model = generate ? "injected" : target?.model ?? "standin";
     log.model = model;
@@ -262,6 +269,7 @@ async function runSceneOnce(
     }
     content = reply.content;
     calls = reply.calls;
+    entry.checks = dispatch.checks.length ? dispatch.checks : previousChecks;
   }
   if (!content.trim()) throw new NarratorError(undefined, "empty_narration");
   locationId = record.snapshot.scenes[0].locationId;
@@ -311,6 +319,10 @@ function describeOutcome(payload: Record<string, unknown>): string {
   if (payload.kind === "transfer") return `Paid ${String(payload.amount)} ${String(payload.resource)}.`;
   if (payload.kind === "move") return payload.entityId ? "A character moved." : "Travel already resolved.";
   if (payload.kind === "advance_calendar") return `Waited ${String(payload.days)} day(s).`;
+  if (payload.kind === "advance_time") return `Time passed: ${String(payload.minutes)} minutes.`;
+  if (payload.kind === "record_check" && payload.check && typeof payload.check === "object") {
+    return String((payload.check as { label?: string }).label ?? "A check was rolled.");
+  }
   if (payload.kind === "update_entity") return "A character's mood or stance changed.";
   return "A mechanical change was applied.";
 }

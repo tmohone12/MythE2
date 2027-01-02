@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { OPENROUTER_BASE_URL } from "./provider-choice";
+import { isOpenRouterUrl, OPENROUTER_BASE_URL } from "./provider-choice";
 
 export const EMBEDDING_MODEL = "openai/text-embedding-3-small";
 export const EMBEDDING_DIMS = 256;
@@ -11,8 +11,29 @@ export interface EmbeddingRecord {
   vector: number[];
 }
 
-export function embeddingKey(storedOpenRouter = ""): string {
-  return process.env.OPENROUTER_API_KEY?.trim() || storedOpenRouter.trim();
+export interface NarratorEmbeddingConfig {
+  provider?: string;
+  baseUrl?: string;
+  keys?: {
+    openrouter?: string;
+    compatible?: string;
+  };
+}
+
+export function embeddingKey(storedOpenRouter = "", narrator?: NarratorEmbeddingConfig): string {
+  const envOpenRouter = process.env.OPENROUTER_API_KEY?.trim() ?? "";
+  if (envOpenRouter) return envOpenRouter;
+  const stored = storedOpenRouter.trim();
+  if (stored) return stored;
+  const provider = (narrator?.provider || process.env.NARRATOR_PROVIDER || "").trim();
+  const baseUrl = (narrator?.baseUrl || process.env.NARRATOR_BASE_URL || "").trim();
+  const narratorKey = process.env.NARRATOR_API_KEY?.trim() ?? "";
+  const compatible = narrator?.keys?.compatible?.trim() ?? "";
+  const openrouter = narrator?.keys?.openrouter?.trim() ?? "";
+  if (openrouter) return openrouter;
+  const usesOpenRouter = provider === "openrouter" || isOpenRouterUrl(baseUrl);
+  if (usesOpenRouter) return compatible || narratorKey;
+  return "";
 }
 
 export function textHash(text: string): string {
@@ -47,6 +68,24 @@ export function hashEmbedding(text: string, dimensions = EMBEDDING_DIMS): number
   return vector.map((value) => value / norm);
 }
 
+export function encodeVector(vector: number[]): string {
+  const packed = new Float32Array(vector.length);
+  for (let index = 0; index < vector.length; index += 1) packed[index] = vector[index];
+  return Buffer.from(packed.buffer).toString("base64");
+}
+
+export function decodeVector(value: unknown): number[] {
+  if (Array.isArray(value)) return value.filter((item) => typeof item === "number");
+  if (typeof value !== "string" || !value) return [];
+  try {
+    const buffer = Buffer.from(value, "base64");
+    if (buffer.byteLength < 4 || buffer.byteLength % 4 !== 0) return [];
+    return Array.from(new Float32Array(buffer.buffer, buffer.byteOffset, buffer.byteLength / 4));
+  } catch {
+    return [];
+  }
+}
+
 export async function embedTexts(texts: string[], key: string): Promise<number[][]> {
   if (!texts.length) return [];
   if (!key) throw new Error("No embedding key.");
@@ -56,7 +95,11 @@ export async function embedTexts(texts: string[], key: string): Promise<number[]
       authorization: `Bearer ${key}`,
       "content-type": "application/json",
     },
-    body: JSON.stringify({ model: EMBEDDING_MODEL, input: texts.length === 1 ? texts[0] : texts }),
+    body: JSON.stringify({
+      model: EMBEDDING_MODEL,
+      dimensions: EMBEDDING_DIMS,
+      input: texts.length === 1 ? texts[0] : texts,
+    }),
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new Error("Embedding request failed.");
@@ -65,5 +108,5 @@ export async function embedTexts(texts: string[], key: string): Promise<number[]
   if (vectors.length !== texts.length || vectors.some((vector) => !vector.length)) {
     throw new Error("Embedding response was incomplete.");
   }
-  return vectors;
+  return vectors.map((vector) => vector.slice(0, EMBEDDING_DIMS));
 }

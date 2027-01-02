@@ -161,8 +161,10 @@ describe("summaries, retrieval, threads, and promises", () => {
     const start = startScene(world, "npc-mem", actor, "place-emberhold");
     const entry = stageChanges(start, "mem-1", actor, []).entry;
     const memory = npcMemories(start.snapshot, [entry], [
-      { id: "mem-1", role: "narrator", content: "Lysara promised to keep the gallery quiet.", action_mode: null },
+      { id: "ask-1", role: "player", content: "You ask Lysara to keep the gallery quiet.", action_mode: "do" },
+      { id: "mem-1", role: "narrator", content: "The hall stays dim. Lysara promised to keep the gallery quiet.", action_mode: null },
     ], actor);
     expect(memory.get("char-lysara")).toContain("Lysara promised");
+    expect(memory.get("char-lysara")).not.toContain("The hall stays dim");
   });
 });

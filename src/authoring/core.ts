@@ -12,6 +12,7 @@ import { ensureAppearanceFields } from "@/world/appearance";
 import { ensureBloodlineType } from "@/world/bloodline";
 import { ensurePersonaFields } from "@/world/persona";
 import { ensurePlaceFields } from "@/world/places";
+import { ensureSheetFields } from "@/world/sheet";
 import { newId, uniqueSlug } from "@/world/ids";
 import { normalizeValues, validateFileValues, WorldError } from "@/world/validate";
 import type { Designation, FieldValues, World, WorldFile } from "@/world/types";
@@ -53,7 +54,7 @@ async function requireWorld(tx: VaultTx): Promise<World> {
       },
     ]);
   }
-  return ensurePlaceFields(ensurePersonaFields(ensureAppearanceFields(ensureBloodlineType(world))));
+  return ensureSheetFields(ensurePlaceFields(ensurePersonaFields(ensureAppearanceFields(ensureBloodlineType(world)))));
 }
 
 async function currentPackage(tx: VaultTx): Promise<StoryPackage> {
@@ -206,7 +207,11 @@ export async function importStory(vaultPath: string, source: unknown): Promise<{
   const raw = typeof source === "string" ? await readPackagePath(source) : source;
   const result = validateStoryPackage(raw);
   throwIfInvalid(result.issues);
-  const pkg = raw as StoryPackage;
+  const incoming = raw as StoryPackage;
+  const pkg: StoryPackage = {
+    ...incoming,
+    world: ensureSheetFields(ensurePlaceFields(ensurePersonaFields(ensureAppearanceFields(ensureBloodlineType(incoming.world))))),
+  };
   return openVault(vaultPath, async (tx) => {
     const committed = await commitPackage(tx, pkg, "story_imported");
     return { ...committed, story: pkg };
@@ -424,6 +429,8 @@ export function authoredInitial(world: World, storyId: string, characterId: stri
     openedTurnId: "start",
     updatedTurnId: "start",
   }));
+  campaign.skillCatalog = manifest.skills;
+  campaign.checksEnabled = manifest.checksEnabled !== false;
   campaign.promises = (manifest.start.promises ?? []).map((promise) => ({
     id: promise.id,
     fromId: promise.fromId,

@@ -103,7 +103,7 @@ export async function readPlayOverlay(tx: StoryIO, id: string): Promise<PlayReco
 export function chipsFromEntry(entry: JournalEntry, snapshot: import("@/engine/types").EngineSnapshot, actorId: string, storyId: string): ChangeChip[] {
   const created = new Set(snapshot.campaigns[0]?.createdIds ?? []);
   return entry.events
-    .filter((event) => ["create_character", "create_place", "move", "set_status", "set_relationship", "set_knowledge", "gain_item", "lose_item", "update_entity", "open_thread", "update_thread", "resolve_thread", "record_promise", "resolve_promise"].includes(event.kind))
+    .filter((event) => ["create_character", "create_place", "move", "set_status", "set_relationship", "set_knowledge", "gain_item", "lose_item", "equip_item", "set_condition", "record_check", "update_entity", "open_thread", "update_thread", "resolve_thread", "record_promise", "resolve_promise"].includes(event.kind))
     .map((event) => {
       const change = event.payload as unknown as import("@/engine/types").ProposedChange;
       const target = changeTarget(change);
@@ -212,11 +212,17 @@ export async function saveSceneFiles(tx: StoryIO, world: World, story: StoryReco
     const mechanical = last.events.filter((event) =>
       (event.kind === "move" && event.payload.entityId === actor.id) ||
       event.kind === "transfer" ||
-      event.kind === "advance_calendar");
+      event.kind === "advance_calendar" ||
+      event.kind === "advance_time");
+    const storyMoves = mechanical.filter(event => event.kind === "move" && event.payload.entityId === actor.id);
     const storyMovement = !!action && action.role === "player" && action.action_mode === "story"
       && messages.length === old.length + 2
-      && mechanical.length <= STORY_CHANGE_CAPS.move
-      && mechanical.every(event => event.kind === "move" && event.payload.entityId === actor.id)
+      && storyMoves.length > 0
+      && storyMoves.length <= STORY_CHANGE_CAPS.move
+      && mechanical.every(event =>
+        (event.kind === "move" && event.payload.entityId === actor.id) ||
+        event.kind === "advance_calendar" ||
+        event.kind === "advance_time")
       && (last.receipt?.tools ?? []).some(tool => tool === "move_character" || tool === "update");
     // In Story mode the player can direct their character to another place.
     if (mechanical.length && !storyMovement) {

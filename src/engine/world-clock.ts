@@ -287,12 +287,14 @@ export function commitClockChanges(
 export function pendingClockCause(record: EngineRecord): { causeTurnId: string; days: number } | null {
   const campaign = record.snapshot.campaigns[0];
   if (!campaign) return null;
-  const lastCalendar = [...record.events].reverse().find((event) => event.kind === "advance_calendar");
-  if (!lastCalendar) return null;
-  if (campaign.simTicks.some((tick) => tick.causeTurnId === lastCalendar.turnId)) return null;
-  const days = Number(lastCalendar.payload.days);
+  const lastTime = [...record.events].reverse().find((event) => event.kind === "advance_calendar" || event.kind === "advance_time");
+  if (!lastTime) return null;
+  if (campaign.simTicks.some((tick) => tick.causeTurnId === lastTime.turnId)) return null;
+  const days = lastTime.kind === "advance_calendar"
+    ? Number(lastTime.payload.days)
+    : Number(lastTime.payload.daysRolled ?? 0);
   if (!Number.isInteger(days) || days < 1) return null;
-  return { causeTurnId: lastCalendar.turnId, days };
+  return { causeTurnId: lastTime.turnId, days };
 }
 
 export function factionById(record: EngineRecord, factionId: string) {

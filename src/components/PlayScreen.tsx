@@ -77,6 +77,7 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [journalOpen, setJournalOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [journalTab, setJournalTab] = useState<"threads" | "promises" | "chapters">("threads");
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -265,6 +266,16 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
             >
               Journal
             </button>
+            <button
+              className="menu-link"
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setSheetOpen(true);
+              }}
+            >
+              Character
+            </button>
           </div>
         ) : null}
       </header>
@@ -291,9 +302,12 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
             ) : (
               <div key={message.id}>
                 <StoryText text={message.content} />
-                {index === shown.length - 1 && current.changes?.length && !busy ? (
+                {index === shown.length - 1 && (current.checks?.length || current.changes?.length) && !busy ? (
                   <div className="change-chips">
-                    {current.changes.map((chip) =>
+                    {(current.checks ?? []).map((check) => (
+                      <span key={check.label} className="change-chip roll-chip">{check.label}</span>
+                    ))}
+                    {(current.changes ?? []).map((chip) =>
                       chip.href ? (
                         <Link key={`${chip.label}-${chip.recordId}`} className="change-chip" href={chip.href}>
                           {chip.label}
@@ -333,6 +347,33 @@ export function PlayScreen({ initial }: { initial: SceneView }) {
           <div ref={bottom} />
           {error ? <p className="error">{error}</p> : null}
         </div>
+
+        {sheetOpen ? (
+          <div className="story-log journal-panel" role="dialog" aria-label="Character sheet">
+            <div className="story-log-head">
+              <h2>{current.sheet?.name ?? story.character_name}</h2>
+              <button className="text-button" type="button" onClick={() => setSheetOpen(false)}>
+                Close
+              </button>
+            </div>
+            <p className="note">Condition: {current.sheet?.health ?? "healthy"}</p>
+            {current.sheet?.injuries?.length ? <p>Injuries: {current.sheet.injuries.join(", ")}</p> : null}
+            {current.sheet?.effects?.length ? <p>Effects: {current.sheet.effects.join(", ")}</p> : null}
+            <p>Skills: {current.sheet?.skills || "none listed"}</p>
+            <p>Marks: {current.sheet?.marks ?? 0}</p>
+            <h3>Inventory</h3>
+            {(current.sheet?.items ?? []).length === 0 ? <p className="note">Nothing carried.</p> : (
+              <div className="journal-list">
+                {(current.sheet?.items ?? []).map((item) => (
+                  <article key={item.name} className="journal-card">
+                    <h3>{item.name}{item.quantity > 1 ? ` ×${item.quantity}` : ""}{item.equipped ? " · equipped" : ""}</h3>
+                    {item.description ? <p>{item.description}</p> : null}
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : null}
 
         {journalOpen ? (
           <div className="story-log journal-panel" role="dialog" aria-label="Journal">

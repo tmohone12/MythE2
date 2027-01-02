@@ -1,5 +1,6 @@
 import type { FieldDef } from "@/world/types";
 import { ensureCampaignPlayState, isCharacterStatus, isRelationshipType } from "./story-changes";
+import { isHealthState } from "./sheet";
 import { EngineError, type EngineSnapshot, type Entity } from "./types";
 
 function entityById(snapshot: EngineSnapshot, id: string): Entity | undefined {
@@ -128,7 +129,18 @@ export function validateSnapshot(snapshot: EngineSnapshot): void {
         if (!item?.itemId || entityById(snapshot, item.itemId)?.typeId !== "type-item") {
           throw new EngineError("Held items must point at real item records.");
         }
+        if (item.quantity !== undefined && (!Number.isInteger(item.quantity) || item.quantity < 1)) {
+          throw new EngineError("Held item quantity must be a positive whole number.");
+        }
       }
+    }
+    for (const [entityId, health] of Object.entries(campaign.health ?? {})) {
+      if (!entityById(snapshot, entityId) || !isHealthState(health)) {
+        throw new EngineError("A campaign health state is not allowed.");
+      }
+    }
+    if (campaign.clockMinutes !== undefined && (!Number.isInteger(campaign.clockMinutes) || campaign.clockMinutes < 0 || campaign.clockMinutes >= 1440)) {
+      throw new EngineError("Campaign clock minutes must be within a day.");
     }
     for (const [factionId, runtime] of Object.entries(campaign.factions)) {
       const faction = entityById(snapshot, factionId);

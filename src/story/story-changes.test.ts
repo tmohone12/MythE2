@@ -313,7 +313,7 @@ describe("lasting story changes", () => {
     const gained = stageChanges(start, "gain-chip", actor, gm.update([{
       kind: "gain_item", characterId: actor, itemId: "", slug: "", name: "Chart glass", description: "A small lens.",
     }]));
-    const itemId = gained.record.snapshot.campaigns[0].heldItems?.[actor]?.[0]?.itemId;
+    const itemId = gained.record.snapshot.campaigns[0].heldItems?.[actor]?.find((item) => item.name === "Chart glass")?.itemId;
     const cleaned = applyPlayOverlay(gained.record, { edits: {}, deleted: [itemId!] });
     const chips = chipsFromEntry(gained.entry, cleaned.snapshot, actor, "chip-deleted");
     expect(chips[0]?.label).toContain("(deleted)");
@@ -326,11 +326,11 @@ describe("lasting story changes", () => {
     const gained = stageChanges(start, "gain-1", actor, gm.update([{
       kind: "gain_item", characterId: actor, itemId: "", slug: "", name: "Chart glass", description: "A small lens.",
     }]));
-    const itemId = gained.record.snapshot.campaigns[0].heldItems?.[actor]?.[0]?.itemId;
+    const itemId = gained.record.snapshot.campaigns[0].heldItems?.[actor]?.find((item) => item.name === "Chart glass")?.itemId;
     expect(itemId).toBeTruthy();
     const cleaned = applyPlayOverlay(gained.record, { edits: {}, deleted: [itemId!] });
     expect(cleaned.snapshot.campaigns[0].inventory[actor] ?? []).not.toContain(itemId);
-    expect(cleaned.snapshot.campaigns[0].heldItems?.[actor] ?? []).toEqual([]);
+    expect((cleaned.snapshot.campaigns[0].heldItems?.[actor] ?? []).some((item) => item.itemId === itemId)).toBe(false);
     expect(cleaned.snapshot.entities.some((item) => item.id === itemId)).toBe(false);
   });
 

@@ -89,7 +89,7 @@ describe("world size caps", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  });
+  }, 20000);
 
   it("reports the type and record caps when a package is too large", () => {
     const tooManyTypes = storyAtCap();

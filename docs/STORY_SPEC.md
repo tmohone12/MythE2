@@ -59,7 +59,7 @@ Built-in types:
 | `type-character` | character | `bio`, `appearance`, `race`, `culture` |
 | `type-place` | place | `explanation` |
 
-Optional place fields: `parent` (another place) and `kind` (`region`, `realm`, `city`, `district`, `building`, `room`, `wilderness`, `other`).
+Optional place fields: `parent` (another place), `kind` (`region`, `realm`, `city`, `district`, `building`, `room`, `wilderness`, `other`), and `travelDays` (whole days for a journey to or from that place).
 | `type-race` | definition | `explanation` |
 | `type-bloodline` | definition | `explanation` |
 | `type-culture` | definition | `explanation` |
@@ -69,6 +69,8 @@ Optional place fields: `parent` (another place) and `kind` (`region`, `realm`, `
 Optional character look fields, used by image prompts when present: `age`, `build`, `face`, `hair`, `eyes`, `skin`, `clothing`, `marks`. Keep `appearance` as the prose summary. Do not copy a race's explanation onto the character.
 
 Optional character lineage fields: `bloodlines` (a list of `type-bloodline` ids) and `socialRank` (plain text). Older stories may omit both. Do not copy a bloodline's explanation onto the character.
+
+Optional character `skills` is compact text such as `Athletics trained, Persuasion 2`. Optional item `properties` names notable traits. A character `inventory` lists starting item ids.
 
 Race is biology and physical traits. Bloodline is inherited lineage, magical potential, and hereditary traits. Culture is customs, language, naming, religion, and worldview. A character is the individual: knowledge, skills, social rank, and loyalties. Nationality stays on the existing faction and place links. Do not add separate ethnicity, nationality, or social-class types.
 
@@ -151,6 +153,8 @@ A private secret uses `visibility: "holder"`. The holder may believe something f
 `story.rules.principles` are always-on narrator principles. `story.rules.situational` apply when a described situation is true.
 
 Exact mechanics stay in code: travel, calendar, payment, inventory, dice, and eligibility. Do not encode those as prose rules.
+
+Optional `story.skills` lists the skill names used for checks. Optional `story.checksEnabled` turns checks off when false. Older packages may omit both.
 
 The play runtime puts premise, tone, genre, POV, tense, and content style in the story narration section of the compiled prompt. Always-on principles stay with the GM instructions. Situational rules appear in this turn's section.
 

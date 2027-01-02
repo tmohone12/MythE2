@@ -884,6 +884,10 @@ button.button.primary {
   margin-top: 10px;
 }
 
+.roll-chip {
+  border-color: rgba(196, 163, 90, 0.45);
+}
+
 .change-chip {
   display: inline-flex;
   align-items: center;

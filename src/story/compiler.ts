@@ -4,6 +4,8 @@ import { EngineError, type Entity, type KnowledgeRecord } from "@/engine/types";
 import type { EngineRecord } from "@/engine/types";
 import { completeSentences, loreSummary } from "./text";
 import { statusOf } from "@/engine/story-changes";
+import { formatHealth, formatInventory, healthOf, inventoryOf } from "@/engine/sheet";
+import { formatSkills, skillsOf } from "@/engine/skills";
 import { bloodlineIdsOf, socialRankOf, WORLD_BLOODLINE_RULE } from "@/world/bloodline";
 import { personaLeaksOtherPrivate } from "@/world/persona";
 import {
@@ -454,6 +456,9 @@ export function compileScene(
   addLine(playerLines, "Social rank", socialRankOf({ values: actor.fields }), 120);
   addPersonaLines(playerLines, actor, { includeSecrets: true, viewpoint: true, snapshot, campaignId, visibleEntity });
   playerLines.push(`Balance: ${balance}`);
+  playerLines.push(`Condition: ${formatHealth(healthOf(campaign, actorId))}${campaign.injuries?.[actorId]?.length ? `; ${campaign.injuries[actorId].slice(0, 2).join(", ")}` : ""}${campaign.effects?.[actorId]?.length ? `; ${campaign.effects[actorId].slice(0, 2).join(", ")}` : ""}`);
+  playerLines.push(`Skills: ${formatSkills(skillsOf(actor, campaign.skillCatalog))}`);
+  playerLines.push(`Carrying: ${formatInventory(inventoryOf(campaign, actorId).map((item) => ({ ...item, name: visibleEntity(item.itemId)?.name ?? item.name })))}`);
   for (const field of keyNpcFields(actor, typeById, visibleEntity)) {
     addLine(playerLines, field.label, field.text, 180);
   }

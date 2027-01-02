@@ -98,7 +98,7 @@ it("recalls a pledge by concept after travel, never the superseded reply", async
 it("uses file instructions, structured inventory and initial state, not a fresh sample on every turn", async () => {
   await start();
   const origin = JSON.parse(await readFile(join(dir,"stories/demo/initial.json"),"utf8"));
-  expect(origin.campaign.inventory["char-aurion"]).toEqual([]);
+  expect(origin.campaign.inventory["char-aurion"]).toEqual(["item-blade"]);
   expect(origin.campaign.relationships["char-aurion"].house).toBe("house-vael");
   await writeFile(join(dir,"gm/instructions.md"),"Speak in short sentences.");
   const result = await playTurn({kind:"open",storyId:"demo",requestId:"one",revision:1}, async messages => {
